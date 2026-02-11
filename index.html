@@ -1,0 +1,476 @@
+```html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>LuquEstoque</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#000000">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="LuquEstoque">
+    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3004/3004458.png">
+    
+    <!-- Biblioteca de Gráficos -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        /* --- DESIGN DARK NEON --- */
+        :root {
+            --bg: #050505;
+            --card-bg: #141414;
+            --neon-green: #0aff0a;
+            --neon-pink: #ff00de;
+            --neon-blue: #00f3ff;
+            --neon-purple: #bd00ff;
+            --text: #ffffff;
+            --danger: #ff2a2a;
+            --warning: #ffcc00;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            margin: 0;
+            padding: 20px;
+            padding-bottom: 100px;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        h1 {
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            margin-bottom: 5px;
+            background: linear-gradient(90deg, var(--neon-blue), var(--neon-purple));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 0 0 20px rgba(0, 243, 255, 0.3);
+        }
+
+        .subtitle { color: #666; font-size: 0.9rem; margin-bottom: 30px; }
+
+        /* --- INPUTS & FORMS --- */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; color: #888; font-size: 0.9rem; }
+        
+        input, select {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            border: 1px solid #333;
+            background: #0a0a0a;
+            color: white;
+            font-size: 16px;
+            box-sizing: border-box;
+            outline: none;
+            transition: 0.3s;
+        }
+        input:focus { border-color: var(--neon-blue); box-shadow: 0 0 10px rgba(0, 243, 255, 0.2); }
+        
+        button.primary {
+            width: 100%;
+            padding: 15px;
+            border-radius: 12px;
+            background: var(--neon-blue);
+            color: black;
+            font-weight: bold;
+            text-transform: uppercase;
+            border: none;
+            font-size: 1rem;
+            cursor: pointer;
+            box-shadow: 0 0 15px rgba(0, 243, 255, 0.4);
+        }
+
+        /* --- CARDS LIST --- */
+        .med-list { list-style: none; padding: 0; }
+        .med-card {
+            background: var(--card-bg);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            border: 1px solid #222;
+            position: relative;
+            overflow: hidden;
+            transition: transform 0.2s;
+        }
+        
+        /* Indicador Lateral de Status */
+        .med-card::before {
+            content: '';
+            position: absolute;
+            top: 0; left: 0; bottom: 0;
+            width: 6px;
+        }
+        .status-ok::before { background: var(--neon-green); box-shadow: 0 0 10px var(--neon-green); }
+        .status-warning::before { background: var(--warning); box-shadow: 0 0 10px var(--warning); }
+        .status-danger::before { background: var(--danger); box-shadow: 0 0 10px var(--danger); }
+
+        .med-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
+        .med-name { font-size: 1.3rem; font-weight: 700; color: #fff; }
+        .med-qty { font-size: 2.2rem; font-weight: 800; text-align: right; line-height: 1; }
+        .med-unit { font-size: 0.8rem; color: #666; display: block; text-align: right; }
+        
+        .med-details {
+            background: #000;
+            padding: 10px;
+            border-radius: 8px;
+            font-size: 0.85rem;
+            color: #aaa;
+            display: flex;
+            justify-content: space-between;
+        }
+        
+        .actions { margin-top: 15px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        
+        .btn-action {
+            padding: 10px;
+            border-radius: 8px;
+            background: transparent;
+            border: 1px solid #333;
+            color: #fff;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        .btn-action:active { background: #333; }
+        
+        .btn-edit { grid-column: span 2; border-color: #222; color: #555; }
+
+        /* --- MODAL --- */
+        #addModal {
+            display: none;
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 100;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow-y: auto;
+            backdrop-filter: blur(5px);
+        }
+        .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; margin-top: 20px;}
+        .close-modal { font-size: 2rem; color: #fff; cursor: pointer; }
+
+        /* --- FAB (Botão Flutuante) --- */
+        .fab {
+            position: fixed;
+            bottom: 25px;
+            right: 25px;
+            background: var(--neon-pink);
+            color: #fff;
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 35px;
+            box-shadow: 0 0 20px rgba(255, 0, 222, 0.5);
+            border: none;
+            cursor: pointer;
+            z-index: 90;
+            transition: transform 0.2s;
+        }
+        .fab:active { transform: scale(0.9); }
+
+        /* --- CHART --- */
+        .chart-container { 
+            margin-top: 40px; 
+            background: var(--card-bg); 
+            padding: 15px; 
+            border-radius: 16px; 
+            border: 1px solid #222;
+        }
+        h2.chart-title { font-size: 1rem; color: #888; text-transform: uppercase; margin-top: 0; }
+    </style>
+</head>
+<body>
+
+    <h1>LuquEstoque</h1>
+    <div class="subtitle">Gerenciamento Inteligente de Meds</div>
+    
+    <div id="dashboard">
+        <ul class="med-list" id="medList">
+            <!-- Lista gerada via JS -->
+        </ul>
+        
+        <div class="chart-container">
+            <h2 class="chart-title">Visão Geral</h2>
+            <canvas id="stockChart"></canvas>
+        </div>
+    </div>
+
+    <button class="fab" onclick="openModal()">+</button>
+
+    <!-- MODAL DE ADICIONAR/EDITAR -->
+    <div id="addModal">
+        <div class="modal-header">
+            <h2 id="modalTitle" style="margin:0; color: var(--neon-blue)">Novo Item</h2>
+            <span class="close-modal" onclick="closeModal()">&times;</span>
+        </div>
+        
+        <div class="form-group">
+            <label>Nome do Medicamento</label>
+            <input type="text" id="medName" placeholder="Ex: Venvanse">
+        </div>
+        
+        <div class="form-group">
+            <label>Quantidade Atual (Total)</label>
+            <input type="number" id="medStock" placeholder="Ex: 28">
+        </div>
+
+        <div class="form-group">
+            <label>Dose Diária (Quantos toma por dia)</label>
+            <input type="number" id="medDose" placeholder="Ex: 1" step="0.5">
+        </div>
+        
+        <br>
+        <button class="primary" onclick="saveMed()">Salvar Alterações</button>
+        
+        <br><br><br>
+        <button onclick="deleteMed()" id="deleteBtn" style="width:100%; padding:15px; background:transparent; border:1px solid var(--danger); color:var(--danger); border-radius:12px; display:none;">Excluir Medicamento</button>
+    </div>
+
+    <script>
+        // --- LÓGICA DO APP ---
+        
+        let meds = JSON.parse(localStorage.getItem('luque_meds_data')) || [];
+        let editingId = null;
+        let myChart = null;
+
+        // Função Inicial: Verifica Datas e Atualiza Estoque
+        function init() {
+            const now = new Date().getTime();
+            const lastCheck = localStorage.getItem('luque_lastCheck');
+
+            if (lastCheck) {
+                const oneDay = 1000 * 60 * 60 * 24;
+                const diffMs = now - parseInt(lastCheck);
+                const diffDays = Math.floor(diffMs / oneDay);
+
+                if (diffDays >= 1) {
+                    let updated = false;
+                    meds.forEach(med => {
+                        // Só desconta se tiver estoque
+                        if(med.stock > 0) {
+                            const reduction = diffDays * med.dose;
+                            med.stock = Math.max(0, med.stock - reduction);
+                            updated = true;
+                        }
+                    });
+                    
+                    if(updated) {
+                        alert(`Bem-vindo de volta! O estoque foi atualizado com base em ${diffDays} dias passados.`);
+                        localStorage.setItem('luque_lastCheck', now); // Atualiza data da última checagem
+                        saveData();
+                    }
+                }
+            } else {
+                // Primeira vez abrindo o app
+                localStorage.setItem('luque_lastCheck', now);
+            }
+
+            renderList();
+            renderChart();
+        }
+
+        // Salvar no LocalStorage
+        function saveData() {
+            localStorage.setItem('luque_meds_data', JSON.stringify(meds));
+            renderList();
+            renderChart();
+        }
+
+        // Calcular data final
+        function calculateInfo(stock, dose) {
+            if (dose <= 0) return { dateStr: "---", daysLeft: 999 };
+            const daysLeft = Math.floor(stock / dose);
+            const endDate = new Date();
+            endDate.setDate(endDate.getDate() + daysLeft);
+            return {
+                dateStr: endDate.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}),
+                daysLeft: daysLeft
+            };
+        }
+
+        // Renderizar Lista
+        function renderList() {
+            const list = document.getElementById('medList');
+            list.innerHTML = '';
+
+            meds.forEach((med, index) => {
+                const info = calculateInfo(med.stock, med.dose);
+                
+                // Definição de Cores Baseada em Dias Restantes
+                let statusClass = 'status-ok'; 
+                let colorCode = 'var(--neon-green)';
+                
+                if (info.daysLeft < 7) { 
+                    statusClass = 'status-danger'; 
+                    colorCode = 'var(--danger)'; 
+                } else if (info.daysLeft < 20) { 
+                    statusClass = 'status-warning'; 
+                    colorCode = 'var(--warning)'; 
+                }
+
+                const li = document.createElement('li');
+                li.className = `med-card ${statusClass}`;
+                li.innerHTML = `
+                    <div class="med-header">
+                        <div>
+                            <div class="med-name">${med.name}</div>
+                        </div>
+                        <div>
+                            <div class="med-qty" style="color:${colorCode}">${parseFloat(med.stock).toFixed(1).replace('.0','')}</div>
+                            <span class="med-unit">unidades</span>
+                        </div>
+                    </div>
+                    
+                    <div class="med-details">
+                        <span>Acaba em: <strong style="color:white">${info.dateStr}</strong></span>
+                        <span>(${info.daysLeft} dias)</span>
+                    </div>
+
+                    <div class="actions">
+                        <button class="btn-action" onclick="correction(${index}, 1)" style="border-color:var(--neon-blue); color:var(--neon-blue)">
+                            Esqueci (+1 dia)
+                        </button>
+                        <button class="btn-action" onclick="refill(${index})" style="border-color:var(--neon-green); color:var(--neon-green)">
+                            Repor (+)
+                        </button>
+                        <button class="btn-action btn-edit" onclick="editMed(${index})">Editar / Ajustar</button>
+                    </div>
+                `;
+                list.appendChild(li);
+            });
+        }
+
+        // --- AÇÕES DO USUÁRIO ---
+
+        // Salvar novo ou editado
+        function saveMed() {
+            const name = document.getElementById('medName').value;
+            const stock = parseFloat(document.getElementById('medStock').value);
+            const dose = parseFloat(document.getElementById('medDose').value);
+
+            if (!name || isNaN(stock) || isNaN(dose)) return alert("Preencha todos os campos corretamente.");
+
+            if (editingId !== null) {
+                meds[editingId] = { name, stock, dose };
+            } else {
+                meds.push({ name, stock, dose });
+            }
+
+            closeModal();
+            saveData();
+        }
+
+        // "Esqueci de tomar": Adiciona a dose de 1 dia de volta
+        function correction(index, daysMissed) {
+            const addBack = meds[index].dose * daysMissed;
+            meds[index].stock += addBack;
+            alert(`Corrigido! Adicionado ${addBack} ao estoque pois você esqueceu.`);
+            saveData();
+        }
+
+        // Repor Estoque (Compra nova)
+        function refill(index) {
+            const amount = prompt(`Quantos comprimidos de ${meds[index].name} você comprou?`);
+            if(amount && !isNaN(amount)) {
+                meds[index].stock += parseFloat(amount);
+                saveData();
+            }
+        }
+
+        // Editar
+        function editMed(index) {
+            editingId = index;
+            document.getElementById('modalTitle').innerText = "Editar " + meds[index].name;
+            document.getElementById('medName').value = meds[index].name;
+            document.getElementById('medStock').value = meds[index].stock;
+            document.getElementById('medDose').value = meds[index].dose;
+            document.getElementById('deleteBtn').style.display = 'block';
+            openModal();
+        }
+
+        function deleteMed() {
+            if(editingId !== null && confirm("Tem certeza que deseja apagar este medicamento?")) {
+                meds.splice(editingId, 1);
+                closeModal();
+                saveData();
+            }
+        }
+
+        // --- GRÁFICOS ---
+        function renderChart() {
+            const ctx = document.getElementById('stockChart').getContext('2d');
+            
+            const labels = meds.map(m => m.name);
+            const dataPoints = meds.map(m => m.stock);
+            
+            // Cores dinâmicas para o gráfico
+            const bgColors = meds.map(m => {
+                const days = m.stock / m.dose;
+                if(days < 7) return 'rgba(255, 42, 42, 0.7)'; // Danger
+                if(days < 20) return 'rgba(255, 204, 0, 0.7)'; // Warning
+                return 'rgba(10, 255, 10, 0.7)'; // Neon Green
+            });
+
+            if(myChart) myChart.destroy();
+
+            myChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Quantidade',
+                        data: dataPoints,
+                        backgroundColor: bgColors,
+                        borderRadius: 5,
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        legend: { display: false },
+                    },
+                    scales: {
+                        y: { 
+                            ticks: { color: '#666' }, 
+                            grid: { color: '#222' },
+                            beginAtZero: true
+                        },
+                        x: { 
+                            ticks: { color: '#fff' }, 
+                            grid: { display: false } 
+                        }
+                    }
+                }
+            });
+        }
+
+        // UI Helpers
+        function openModal() { document.getElementById('addModal').style.display = 'block'; }
+        function closeModal() { 
+            document.getElementById('addModal').style.display = 'none'; 
+            editingId = null; 
+            document.getElementById('medName').value = '';
+            document.getElementById('medStock').value = '';
+            document.getElementById('medDose').value = '';
+            document.getElementById('deleteBtn').style.display = 'none';
+            document.getElementById('modalTitle').innerText = "Novo Item";
+        }
+
+        // Registrar Service Worker (PWA)
+        if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('sw.js');
+        }
+
+        init();
+    </script>
+</body>
+</html>
+```
