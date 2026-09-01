@@ -190,5 +190,49 @@ console.log('\nLista vazia');
   check('painel de compras some', $('#buyPanel').hidden, true);
 }
 
+console.log('\nRedesign: hierarquia e anti-padroes');
+{
+  // Recria um estado conhecido para inspecionar a marcacao dos cards.
+  // app.js roda em 'use strict', entao suas funcoes ficam no escopo do eval e
+  // nao no window. Para partir de outro estado, sobe uma instancia limpa.
+  const dom2 = new JSDOM(html, { url: 'https://exemplo.test/', runScripts: 'outside-only' });
+  const w2 = dom2.window;
+  w2.localStorage.setItem('luque_meds_data', JSON.stringify([
+    { id: 'urg', name: 'Litio', stock: 8, dose: 2, streak: 5, lastTakenDay: diasAtras(1), history: [] },
+    { id: 'ok2', name: 'Juneve', stock: 60, dose: 2, history: [] }
+  ]));
+  w2.localStorage.setItem('luque_settings', JSON.stringify({
+    lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'dev'
+  }));
+  w2.LUQUE_CONFIG = { pushEndpoint: '', vapidPublicKey: '', appSecret: '' };
+  w2.eval(fs.readFileSync(`${ROOT}/app.js`, 'utf8'));
+
+  const all = [...w2.document.querySelectorAll('.med-card')];
+  const card = all.find(c => c.textContent.includes('Litio'));
+  check('o numero grande e dias, nao unidades', card.querySelector('.med-days').textContent.trim(), '4 dias');
+  check('unidades continuam visiveis', card.querySelector('.med-stock').textContent.trim(), '8 un.');
+  check('status tem rotulo em texto, nao so cor',
+    card.querySelector('.tag').textContent.trim(), 'Acabando');
+  check('sequencia aparece como numero sobrio',
+    card.querySelector('.chip').textContent.trim(), '5 dias seguidos');
+  check('dose diaria visivel', card.querySelector('.med-details').textContent.includes('2/dia'), true);
+
+  const ok = all.find(c => c.textContent.includes('Juneve'));
+  check('quem esta tranquilo nao ganha rotulo de status', ok.querySelector('.tag'), null);
+  check('quem tem 1 dia de sequencia nao ganha chip', ok.querySelector('.chip'), null);
+
+  check('acoes primarias sao duas', card.querySelectorAll('.actions .btn-action').length, 2);
+  check('acoes secundarias sao quatro', card.querySelectorAll('.actions-more .btn-minor').length, 4);
+  check('nenhum botao so com icone',
+    [...card.querySelectorAll('button')].every(b => b.textContent.trim().length > 2), true);
+
+  const css = fs.readFileSync(`${ROOT}/styles.css`, 'utf8');
+  check('sem tarja lateral no CSS', /border-left:\s*[2-9]/.test(css), false);
+  check('sem gradiente em texto', css.includes('background-clip: text'), false);
+  check('sem animacao de propriedade de layout', /transition:\s*width/.test(css), false);
+  check('respeita movimento reduzido', css.includes('prefers-reduced-motion'), true);
+  check('tem indicador de foco', css.includes(':focus-visible'), true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

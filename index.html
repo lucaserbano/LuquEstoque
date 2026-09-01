@@ -22,7 +22,7 @@
 <body>
 
     <header class="app-header">
-        <img src="icons/logo.png" alt="" class="app-logo" width="52" height="52">
+        <img src="icons/logo.png" alt="" class="app-logo" width="44" height="44">
         <div>
             <h1>LuquEstoque</h1>
             <div class="subtitle">Farmácia Pessoal</div>
@@ -38,7 +38,7 @@
     <ul class="med-list" id="medList"></ul>
 
     <p id="emptyState" class="empty-state" hidden>
-        Nenhuma medicação ainda.<br>Toque no <strong>+</strong> para adicionar a primeira.
+        Nenhuma medicação cadastrada.<br>Toque em <strong>+</strong> para adicionar a primeira.
     </p>
 
     <section id="chartSection" class="chart-section" hidden>
@@ -49,9 +49,9 @@
     <section class="tools-section">
         <h2 class="section-title">Ajustes e dados</h2>
         <div class="tools-grid">
-            <button class="btn-tool" id="btnSettings">⚙️ Preferências</button>
-            <button class="btn-tool" id="btnExport">💾 Salvar backup</button>
-            <button class="btn-tool" id="btnImport">📂 Restaurar</button>
+            <button class="btn-tool" id="btnSettings">Preferências</button>
+            <button class="btn-tool" id="btnExport">Salvar backup</button>
+            <button class="btn-tool" id="btnImport">Restaurar</button>
         </div>
         <input type="file" id="importFile" accept="application/json,.json" hidden>
     </section>
@@ -109,7 +109,7 @@
     <!-- MODAL HISTÓRICO -->
     <div id="historyModal" class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
-            <h2 class="title-green">Histórico</h2>
+            <h2>Histórico</h2>
             <button class="close-modal" data-close="historyModal" aria-label="Fechar">&times;</button>
         </div>
         <h3 id="histTitle" class="hist-title"></h3>
@@ -119,12 +119,12 @@
     <!-- MODAL LISTA DE COMPRAS -->
     <div id="shopModal" class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
-            <h2 class="title-green">Lista de compras</h2>
+            <h2>Lista de compras</h2>
             <button class="close-modal" data-close="shopModal" aria-label="Fechar">&times;</button>
         </div>
         <div id="shopContent"></div>
-        <button class="primary" id="btnShopIcs">📅 Criar lembrete no calendário</button>
-        <button class="btn-tool wide" id="btnShopCopy">📋 Copiar lista</button>
+        <button class="primary" id="btnShopIcs">Criar lembrete no calendário</button>
+        <button class="btn-tool wide" id="btnShopCopy">Copiar lista</button>
     </div>
 
     <!-- MODAL PREFERÊNCIAS -->

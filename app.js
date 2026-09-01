@@ -312,8 +312,8 @@ function checkIn(id) {
   save();
 
   toast(med.streak > 1
-    ? `✅ ${med.name} — ${med.streak} dias seguidos!`
-    : `✅ ${med.name} marcado.`);
+    ? `${med.name} marcado. ${med.streak} dias seguidos.`
+    : `${med.name} marcado.`);
 }
 
 function forgot(id) {
@@ -359,14 +359,17 @@ function renderList() {
     const done = takenToday(med);
 
     const tag = status === 'danger'
-      ? '<div class="tag tag-danger">🔴 Acabando</div>'
+      ? '<span class="tag tag-danger">Acabando</span>'
       : status === 'warning'
-        ? '<div class="tag tag-warning">🟡 Vai acabar em breve</div>'
+        ? '<span class="tag tag-warning">Acaba em breve</span>'
         : '';
 
-    const streakChip = streak > 0
-      ? `<span class="chip chip-streak" title="Recorde: ${med.bestStreak} dias">🔥 ${streak}d</span>`
+    // A sequência é um número, não um troféu: sem chama, sem comemoração.
+    const streakChip = streak > 1
+      ? `<span class="chip" title="Recorde: ${med.bestStreak} dias">${streak} dias seguidos</span>`
       : '';
+
+    const hasDose = Number.isFinite(info.daysLeft);
 
     const li = document.createElement('li');
     li.className = `med-card status-${status}${done ? ' is-done' : ''}`;
@@ -377,26 +380,27 @@ function renderList() {
           <div class="med-meta">${tag}${streakChip}</div>
         </div>
         <div class="med-amount">
-          <div class="med-qty">${fmtQty(med.stock)}</div>
-          <span class="med-unit">unidades</span>
+          <div class="med-days">${hasDose ? `${info.daysLeft}<span> dias</span>` : '<span>sem dose</span>'}</div>
+          <div class="med-stock">${fmtQty(med.stock)} un.</div>
         </div>
       </div>
 
       <div class="med-details">
-        <span>Fim estimado: <strong>${info.endLabel}</strong></span>
-        <span>${Number.isFinite(info.daysLeft) ? `${info.daysLeft} dias` : 'sem dose definida'}</span>
+        <span>Acaba em <strong>${info.endLabel}</strong></span>
+        <span>${med.dose > 0 ? `${fmtQty(med.dose)}/dia` : 'defina a dose'}</span>
       </div>
 
       <div class="actions">
         <button class="btn-action btn-take${done ? ' taken' : ''}" data-act="take" data-id="${med.id}">
-          ${done ? '✅ Tomado hoje' : '✅ Tomei hoje'}
+          ${done ? 'Tomado hoje' : 'Tomei hoje'}
         </button>
-        <button class="btn-action btn-refill" data-act="refill" data-id="${med.id}">🛒 Repor</button>
-
-        <button class="btn-action btn-icon" data-act="forgot" data-id="${med.id}" title="Esqueci de tomar (+1 dia)">⚠️</button>
-        <button class="btn-action btn-icon" data-act="history" data-id="${med.id}" title="Histórico">📜</button>
-        <button class="btn-action btn-icon" data-act="calendar" data-id="${med.id}" title="Lembrete no calendário">📅</button>
-        <button class="btn-action btn-icon" data-act="edit" data-id="${med.id}" title="Editar">✏️</button>
+        <button class="btn-action btn-refill" data-act="refill" data-id="${med.id}">Repor</button>
+      </div>
+      <div class="actions-more">
+        <button class="btn-minor" data-act="forgot" data-id="${med.id}">Esqueci</button>
+        <button class="btn-minor" data-act="history" data-id="${med.id}">Histórico</button>
+        <button class="btn-minor" data-act="calendar" data-id="${med.id}">Lembrete</button>
+        <button class="btn-minor" data-act="edit" data-id="${med.id}">Editar</button>
       </div>
     `;
     list.appendChild(li);
@@ -413,16 +417,17 @@ function renderTodayBar() {
   }
 
   const done = active.filter(takenToday).length;
-  const pct = Math.round((done / active.length) * 100);
   const allDone = done === active.length;
 
   bar.hidden = false;
   bar.innerHTML = `
     <div class="today-top">
-      <span>${allDone ? '🎉 Tudo tomado hoje' : 'Tomados hoje'}</span>
+      <span>Tomados hoje</span>
       <strong>${done} de ${active.length}</strong>
     </div>
-    <div class="today-track"><div class="today-fill${allDone ? ' full' : ''}" style="width:${pct}%"></div></div>
+    <div class="today-track">
+      <div class="today-fill${allDone ? ' full' : ''}" style="transform:scaleX(${done / active.length})"></div>
+    </div>
   `;
 }
 
@@ -442,10 +447,10 @@ function renderBuyPanel() {
 
   panel.hidden = false;
   panel.innerHTML = `
-    <h2 class="buy-title">🛒 Hora de comprar</h2>
+    <h2 class="buy-title">Comprar${urgent.length > 1 ? ` (${urgent.length})` : ''}</h2>
     <ul class="buy-list urgent">${urgent.map(line).join('')}</ul>
     ${soon.length ? `
-      <p class="buy-sub">Já que vai à farmácia, aproveite e leve:</p>
+      <p class="buy-sub">Aproveite a mesma ida:</p>
       <ul class="buy-list soon">${soon.map(line).join('')}</ul>
     ` : ''}
     <button class="primary" id="btnOpenShop">Ver lista de compras</button>
@@ -458,7 +463,12 @@ function renderChart() {
   const canvas = document.getElementById('stockChart');
   if (!canvas || typeof Chart === 'undefined' || meds.length === 0) return;
 
-  const palette = { danger: '#ff2a2a', warning: '#ffcc00', ok: '#0aff0a' };
+  // Lê os tokens do CSS para o gráfico não virar uma segunda paleta paralela.
+  const css = getComputedStyle(document.documentElement);
+  const token = name => css.getPropertyValue(name).trim();
+  const palette = { danger: token('--crit'), warning: token('--warn'), ok: token('--ok') };
+  const ink2 = token('--ink-2');
+  const line = token('--line');
 
   const labels = meds.map(m => m.name);
   const data = meds.map(m => m.stock);
@@ -476,8 +486,8 @@ function renderChart() {
       maintainAspectRatio: false,
       plugins: { legend: { display: false } },
       scales: {
-        y: { beginAtZero: true, ticks: { color: '#666' }, grid: { color: '#222' } },
-        x: { ticks: { color: '#eee', font: { size: 10 } }, grid: { display: false } }
+        y: { beginAtZero: true, ticks: { color: ink2 }, grid: { color: line } },
+        x: { ticks: { color: ink2, font: { size: 10 } }, grid: { display: false } }
       }
     }
   });
@@ -990,7 +1000,7 @@ function renderPushArea() {
 
   if (settings.pushEnabled && Notification.permission === 'granted') {
     area.innerHTML = `
-      <p class="field-hint">🔔 Avisos ativos. A verificação roda todo dia de manhã.</p>
+      <p class="field-hint">Avisos ativos. A verificação roda todo dia de manhã.</p>
       <button class="btn-tool wide" id="btnPushOff">Desativar avisos</button>`;
     document.getElementById('btnPushOff').addEventListener('click', disablePush);
   } else {
@@ -998,7 +1008,7 @@ function renderPushArea() {
       <p class="field-hint">
         Receba um aviso quando faltarem ${settings.alertDays} dias para alguma medicação acabar.
       </p>
-      <button class="btn-tool wide" id="btnPushOn">🔔 Ativar avisos</button>`;
+      <button class="btn-tool wide" id="btnPushOn">Ativar avisos</button>`;
     document.getElementById('btnPushOn').addEventListener('click', enablePush);
   }
 }
