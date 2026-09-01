@@ -166,8 +166,128 @@
    palavra entalhada. */
 :root[data-theme="pedra"] .app-logo { display: none; }
 
-:root[data-theme="pedra"] .med-card {
-  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+/* ---- Blocos ----------------------------------------------------------------
+
+   Um card desenhado com borda de 1px lê como cartão de interface, não como
+   pedra. Pedra se lê por bisel e sombra: a aresta de cima apara a luz, a de
+   baixo fica na sombra, e o bloco projeta sombra sobre a parede atrás.
+
+   Cada bloco recebe também o seu próprio pedaço da mesma ardósia, deslocado,
+   para não parecerem nove cópias da mesma pedra. E o canto quase reto: pedra
+   é cortada, não moldada.
+   -------------------------------------------------------------------------- */
+
+:root[data-theme="pedra"] .med-card,
+:root[data-theme="pedra"] .buy-panel,
+:root[data-theme="pedra"] .today-bar {
+  border: none;
+  border-radius: 3px;
+  background:
+    linear-gradient(rgb(0 0 0 / 0.30), rgb(0 0 0 / 0.42)),
+    url('img/ardosia.webp') center / 160% auto;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.11),      /* aresta superior, na luz */
+    inset 0 -1px 0 rgb(0 0 0 / 0.75),           /* aresta inferior, na sombra */
+    inset 1px 0 0 rgb(255 255 255 / 0.04),
+    inset -1px 0 0 rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.55);                /* o bloco sobre a parede */
+}
+
+/* Blocos vizinhos mostrando o mesmo recorte da foto denunciam a repetição. */
+:root[data-theme="pedra"] .buy-panel {
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--crit) 62%, transparent),
+    inset 0 -1px 0 rgb(0 0 0 / 0.75),
+    inset 1px 0 0 rgb(255 255 255 / 0.04),
+    inset -1px 0 0 rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.55);
+}
+
+:root[data-theme="pedra"] .med-card:nth-child(3n+1) { background-position: 12% 30%; }
+:root[data-theme="pedra"] .med-card:nth-child(3n+2) { background-position: 70% 65%; }
+:root[data-theme="pedra"] .med-card:nth-child(3n+3) { background-position: 38% 88%; }
+
+/* Status na pedra: um fio quente na aresta iluminada, no lugar da tarja. */
+:root[data-theme="pedra"] .med-card.status-danger {
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--crit) 62%, transparent),
+    inset 0 -1px 0 rgb(0 0 0 / 0.75),
+    inset 1px 0 0 rgb(255 255 255 / 0.04),
+    inset -1px 0 0 rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.55);
+}
+
+:root[data-theme="pedra"] .med-card.status-warning {
+  box-shadow:
+    inset 0 1px 0 color-mix(in oklch, var(--warn) 45%, transparent),
+    inset 0 -1px 0 rgb(0 0 0 / 0.75),
+    inset 1px 0 0 rgb(255 255 255 / 0.04),
+    inset -1px 0 0 rgb(0 0 0 / 0.45),
+    0 2px 6px rgb(0 0 0 / 0.55);
+}
+
+/* A faixa de dados é um sulco cavado no bloco: sombra em cima, luz embaixo —
+   exatamente o inverso do bloco, que é o que distingue cavado de saliente. */
+:root[data-theme="pedra"] .med-details {
+  border-radius: 2px;
+  background: rgb(0 0 0 / 0.38);
+  box-shadow:
+    inset 0 2px 3px rgb(0 0 0 / 0.7),
+    inset 0 -1px 0 rgb(255 255 255 / 0.07);
+}
+
+/* Botões: pedra menor, mesmo bisel. */
+:root[data-theme="pedra"] .btn-action,
+:root[data-theme="pedra"] .btn-tool,
+:root[data-theme="pedra"] .theme-option {
+  border: none;
+  border-radius: 2px;
+  /* Véu ESCURO. Clarear a face para sugerir relevo levanta a luminância sob o
+     texto e derruba o contraste — reprovou por 0,01 na medição. A elevação vem
+     do bisel abaixo, que é onde ela deve vir. */
+  background: rgb(0 0 0 / 0.14);
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.10),
+    inset 0 -1px 0 rgb(0 0 0 / 0.6),
+    0 1px 3px rgb(0 0 0 / 0.45);
+}
+
+:root[data-theme="pedra"] .btn-action:active,
+:root[data-theme="pedra"] .btn-tool:active {
+  background: rgb(0 0 0 / 0.3);
+  box-shadow: inset 0 2px 4px rgb(0 0 0 / 0.7);
+}
+
+:root[data-theme="pedra"] .btn-refill { color: var(--ink); }
+
+:root[data-theme="pedra"] .btn-take.taken {
+  background: rgb(0 0 0 / 0.34);
+  box-shadow:
+    inset 0 2px 4px rgb(0 0 0 / 0.65),
+    inset 0 -1px 0 rgb(255 255 255 / 0.06);
+}
+
+/* O botão primário e o FAB são placas de calcário assentadas na ardósia. */
+:root[data-theme="pedra"] button.primary,
+:root[data-theme="pedra"] .fab {
+  border-radius: 3px;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.5),
+    inset 0 -2px 0 rgb(0 0 0 / 0.22),
+    0 2px 8px rgb(0 0 0 / 0.6);
+}
+
+:root[data-theme="pedra"] .fab { border-radius: 4px; }
+
+/* A trilha da barra do dia é outro sulco. */
+:root[data-theme="pedra"] .today-track {
+  background: rgb(0 0 0 / 0.5);
+  box-shadow: inset 0 1px 2px rgb(0 0 0 / 0.8);
+}
+
+:root[data-theme="pedra"] .chip {
+  border-color: rgb(255 255 255 / 0.14);
+  background: rgb(0 0 0 / 0.25);
 }
 
 /* No tema padrão este preenchimento é um verde translúcido sobre superfície
@@ -177,23 +297,6 @@
   background: rgb(0 0 0 / 0.32);
 }
 
-/* Na pedra o painel de compras não é uma placa pintada: é a mesma pedra, com
-   um fio de mínio na borda. O tingimento de 8% que serve no tema padrão aqui
-   deixava o bloco inteiro laranja. */
-:root[data-theme="pedra"] .buy-panel {
-  background: var(--surface);
-  border-color: color-mix(in oklch, var(--crit) 45%, transparent);
-}
-
-:root[data-theme="pedra"] .med-card.status-danger {
-  background: var(--surface);
-  border-color: color-mix(in oklch, var(--crit) 38%, transparent);
-}
-
-:root[data-theme="pedra"] .med-card.status-warning {
-  background: var(--surface);
-  border-color: color-mix(in oklch, var(--warn) 26%, transparent);
-}
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 

@@ -43,6 +43,12 @@ function token(bloco, nome) {
 const gen = fs.readFileSync(`${ROOT}/tools/gen-stone.py`, 'utf8');
 const TETO = +gen.match(/^TETO = (\d+)/m)[1];
 
+// Veu da face dos botoes, lido do proprio CSS.
+const mBtn = css.match(/\.btn-action,[\s\S]*?background: rgb\((\d+ \d+ \d+) \/ ([\d.]+)\)/);
+if (!mBtn) throw new Error('nao achei o veu dos botoes de pedra');
+const BOTAO_BRANCO = mBtn[1].startsWith('255');
+const BOTAO_ALPHA = Number(mBtn[2]);
+
 let mau = 0, total = 0;
 const linha = (nome, fg, bg, min) => {
   total++;
@@ -71,14 +77,24 @@ console.log('\nTema CÁPSULA (padrão) — fundo sólido');
 console.log(`\nTema PEDRA — contra o ponto mais claro da textura (#${TETO.toString(16)})`);
 {
   const B = ':root[data-theme="pedra"] {';
-  const pedra = cinza(TETO);
-  const card  = sobre(TETO, 0.34);   // --surface
-  const btn   = sobre(TETO, 0.18);   // --surface-2
-  const pior  = [pedra, card, btn].reduce((a,b) => lum(a) > lum(b) ? a : b);
+  // Fundos REAIS do tema, nao os tokens: as regras de bloco em styles.css
+  // pintam por cima com gradiente e veu, e e sobre o resultado que o texto cai.
+  const veuPreto  = a => cinza(Math.round(TETO * (1 - a)));
+  const veuBranco = a => cinza(Math.round(TETO + (255 - TETO) * a));
 
-  linha('ink sobre a pedra nua', token(B,'--ink'), pior, 4.5);
-  linha('ink-2 sobre a pedra nua', token(B,'--ink-2'), pior, 4.5);
-  linha('ink-3 sobre a pedra nua', token(B,'--ink-3'), pior, 4.5);
+  const superficies = {
+    'pedra nua':        cinza(TETO),
+    'face do bloco':    veuPreto(0.30),   // gradiente do card, extremo claro
+    'face do botao':    BOTAO_BRANCO ? veuBranco(BOTAO_ALPHA) : veuPreto(BOTAO_ALPHA),
+    'sulco de dados':   veuPreto(0.38)
+  };
+  const [nomePior, pior] = Object.entries(superficies)
+    .reduce((a, b) => lum(a[1]) > lum(b[1]) ? a : b);
+  console.log(`  (pior superficie: ${nomePior})`);
+
+  linha('ink sobre o pior fundo', token(B,'--ink'), pior, 4.5);
+  linha('ink-2 sobre o pior fundo', token(B,'--ink-2'), pior, 4.5);
+  linha('ink-3 sobre o pior fundo', token(B,'--ink-3'), pior, 4.5);
   linha('mínio (número grande, ≥24px)', token(B,'--crit'), pior, 3);
   linha('mínio claro (rótulo miúdo)', token(B,'--crit-2'), pior, 4.5);
   linha('ocre', token(B,'--warn'), pior, 3);

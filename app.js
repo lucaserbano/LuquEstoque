@@ -1307,9 +1307,39 @@ function init() {
     toast(`Estoque atualizado: ${missed} dia(s) de consumo descontado(s).`);
   }
 
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('sw.js').catch(err => console.error('SW:', err));
-  }
+  registrarServiceWorker();
+}
+
+/**
+ * No iOS, reabrir um app instalado normalmente RESTAURA a pagina em vez de
+ * recarrega-la, entao nenhuma requisicao acontece e o app fica preso na versao
+ * que estava em cache — indefinidamente. Foi o que houve: o servidor ja tinha
+ * a versao nova e o aparelho continuava mostrando a antiga.
+ *
+ * Aqui o app procura atualizacao toda vez que volta ao primeiro plano e, quando
+ * um service worker novo assume, recarrega uma unica vez.
+ */
+function registrarServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+
+  // Se ja havia um controlador, a troca significa versao nova assumindo. Numa
+  // primeira instalacao o controlador aparece do nada e recarregar seria so um
+  // salto sem motivo.
+  const tinhaControlador = Boolean(navigator.serviceWorker.controller);
+  let recarregando = false;
+
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinhaControlador || recarregando) return;
+    recarregando = true;
+    location.reload();
+  });
+
+  navigator.serviceWorker.register('sw.js').then(reg => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') reg.update().catch(() => {});
+    });
+  }).catch(err => console.error('SW:', err));
 }
 
 init();
