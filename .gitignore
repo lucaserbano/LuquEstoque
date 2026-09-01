@@ -1,0 +1,8 @@
+# Arte descartada na escolha da logo; a fonte usada e Logo_LuquEstoque.png
+Logo_triangulo.png
+
+.DS_Store
+node_modules/
+
+# Ferramental de agente, nao faz parte do app
+.agents/

@@ -2,75 +2,159 @@
 <html lang="pt-BR">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>LuquEstoque Pro</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>LuquEstoque — Farmácia Pessoal</title>
+
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="styles.css">
-    <meta name="theme-color" content="#000000">
+
+    <meta name="theme-color" content="#050505">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="LuquEstoque">
-    <link rel="apple-touch-icon" href="https://cdn-icons-png.flaticon.com/512/3004/3004458.png">
-    
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon-180.png">
+    <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js" defer></script>
+    <script src="config.js" defer></script>
+    <script src="app.js" defer></script>
 </head>
 <body>
 
-    <h1>LuquEstoque <span style="font-size:0.5em; color:#666">PRO</span></h1>
-    <div class="subtitle">Gerenciamento Inteligente</div>
-    
-    <div id="dashboard">
-        <ul class="med-list" id="medList"></ul>
-        <div style="height: 20px;"></div>
-        <canvas id="stockChart" style="max-height: 200px;"></canvas>
-    </div>
+    <header class="app-header">
+        <img src="icons/logo.png" alt="" class="app-logo" width="52" height="52">
+        <div>
+            <h1>LuquEstoque</h1>
+            <div class="subtitle">Farmácia Pessoal</div>
+        </div>
+    </header>
 
-    <!-- Área de Backup -->
-    <div class="backup-section">
-        <h3 style="color:#666; font-size:0.9rem;">SEGURANÇA DOS DADOS</h3>
-        <button class="btn-backup" onclick="exportData()">💾 Salvar Backup</button>
-        <button class="btn-backup" onclick="document.getElementById('importFile').click()">📂 Restaurar</button>
-        <input type="file" id="importFile" style="display:none" onchange="importData(this)">
-    </div>
+    <!-- Painel de compras: só aparece quando há algo para comprar -->
+    <section id="buyPanel" class="buy-panel" hidden></section>
 
-    <button class="fab" onclick="openModal('addModal')">+</button>
+    <!-- Progresso do dia -->
+    <section id="todayBar" class="today-bar" hidden></section>
 
-    <!-- MODAL ADICIONAR/EDITAR -->
-    <div id="addModal" class="modal">
+    <ul class="med-list" id="medList"></ul>
+
+    <p id="emptyState" class="empty-state" hidden>
+        Nenhuma medicação ainda.<br>Toque no <strong>+</strong> para adicionar a primeira.
+    </p>
+
+    <section id="chartSection" class="chart-section" hidden>
+        <h2 class="section-title">Estoque em unidades</h2>
+        <canvas id="stockChart"></canvas>
+    </section>
+
+    <section class="tools-section">
+        <h2 class="section-title">Ajustes e dados</h2>
+        <div class="tools-grid">
+            <button class="btn-tool" id="btnSettings">⚙️ Preferências</button>
+            <button class="btn-tool" id="btnExport">💾 Salvar backup</button>
+            <button class="btn-tool" id="btnImport">📂 Restaurar</button>
+        </div>
+        <input type="file" id="importFile" accept="application/json,.json" hidden>
+    </section>
+
+    <button class="fab" id="btnAdd" aria-label="Adicionar medicação">+</button>
+
+    <!-- MODAL ADICIONAR / EDITAR -->
+    <div id="addModal" class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
-            <h2 id="modalTitle" style="margin:0; color: var(--neon-blue)">Novo Item</h2>
-            <span class="close-modal" onclick="closeModal('addModal')">&times;</span>
+            <h2 id="modalTitle">Nova medicação</h2>
+            <button class="close-modal" data-close="addModal" aria-label="Fechar">&times;</button>
         </div>
-        
+
         <div class="form-group">
-            <label>Nome</label>
-            <input type="text" id="medName" placeholder="Ex: Ritalina">
-        </div>
-        <div class="form-group">
-            <label>Estoque Atual</label>
-            <input type="number" id="medStock" placeholder="Ex: 30">
+            <label for="medName">Nome</label>
+            <input type="text" id="medName" placeholder="Ex: Lítio 450 mg" autocomplete="off">
         </div>
         <div class="form-group">
-            <label>Dose Diária</label>
-            <input type="number" id="medDose" placeholder="Ex: 2" step="0.5">
+            <label for="medStock">Estoque atual (unidades)</label>
+            <input type="number" id="medStock" inputmode="decimal" placeholder="Ex: 30" step="0.5" min="0">
         </div>
-        
-        <button class="primary" onclick="saveMed()">Salvar</button>
-        <br><br>
-        <button onclick="deleteMed()" id="deleteBtn" style="width:100%; padding:15px; background:transparent; border:1px solid var(--danger); color:var(--danger); border-radius:12px; display:none;">Excluir</button>
+        <div class="form-group">
+            <label for="medDose">Dose diária (unidades por dia)</label>
+            <input type="number" id="medDose" inputmode="decimal" placeholder="Ex: 2" step="0.5" min="0">
+        </div>
+        <div class="form-group">
+            <label for="medBox">Unidades por caixa <span class="optional">(opcional)</span></label>
+            <input type="number" id="medBox" inputmode="numeric" placeholder="Ex: 30" step="1" min="1">
+            <p class="field-hint">Preenchendo isso, dá para repor em caixas em vez de contar comprimido.</p>
+        </div>
+
+        <button class="primary" id="btnSaveMed">Salvar</button>
+        <button class="danger-outline" id="btnDeleteMed" hidden>Excluir medicação</button>
+    </div>
+
+    <!-- MODAL REPOSIÇÃO -->
+    <div id="refillModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+            <h2 id="refillTitle">Repor</h2>
+            <button class="close-modal" data-close="refillModal" aria-label="Fechar">&times;</button>
+        </div>
+        <div id="refillBoxWrap" class="form-group">
+            <label for="refillBoxes">Caixas compradas</label>
+            <input type="number" id="refillBoxes" inputmode="numeric" placeholder="Ex: 2" step="1" min="0">
+            <p class="field-hint" id="refillBoxHint"></p>
+        </div>
+        <div class="form-group">
+            <label for="refillUnits">Unidades avulsas</label>
+            <input type="number" id="refillUnits" inputmode="decimal" placeholder="Ex: 10" step="0.5" min="0">
+        </div>
+        <p class="refill-preview" id="refillPreview"></p>
+        <button class="primary" id="btnConfirmRefill">Adicionar ao estoque</button>
     </div>
 
     <!-- MODAL HISTÓRICO -->
-    <div id="historyModal" class="modal">
+    <div id="historyModal" class="modal" role="dialog" aria-modal="true">
         <div class="modal-header">
-            <h2 style="margin:0; color: var(--neon-green)">Histórico</h2>
-            <span class="close-modal" onclick="closeModal('historyModal')">&times;</span>
+            <h2 class="title-green">Histórico</h2>
+            <button class="close-modal" data-close="historyModal" aria-label="Fechar">&times;</button>
         </div>
-        <h3 id="histTitle" style="color:white"></h3>
+        <h3 id="histTitle" class="hist-title"></h3>
         <ul id="historyList" class="history-list"></ul>
     </div>
 
-    <script src="app.js"></script>
+    <!-- MODAL LISTA DE COMPRAS -->
+    <div id="shopModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+            <h2 class="title-green">Lista de compras</h2>
+            <button class="close-modal" data-close="shopModal" aria-label="Fechar">&times;</button>
+        </div>
+        <div id="shopContent"></div>
+        <button class="primary" id="btnShopIcs">📅 Criar lembrete no calendário</button>
+        <button class="btn-tool wide" id="btnShopCopy">📋 Copiar lista</button>
+    </div>
+
+    <!-- MODAL PREFERÊNCIAS -->
+    <div id="settingsModal" class="modal" role="dialog" aria-modal="true">
+        <div class="modal-header">
+            <h2>Preferências</h2>
+            <button class="close-modal" data-close="settingsModal" aria-label="Fechar">&times;</button>
+        </div>
+
+        <div class="form-group">
+            <label for="setAlert">Avisar quando faltarem (dias)</label>
+            <input type="number" id="setAlert" inputmode="numeric" step="1" min="1" max="60">
+            <p class="field-hint">Abaixo disso a medicação entra como <strong>urgente</strong>.</p>
+        </div>
+        <div class="form-group">
+            <label for="setGroup">Aproveitar a ida até (dias)</label>
+            <input type="number" id="setGroup" inputmode="numeric" step="1" min="1" max="120">
+            <p class="field-hint">
+                Medicações que acabam dentro desse prazo entram na mesma lista de compras,
+                para você não voltar à farmácia daqui a poucos dias.
+            </p>
+        </div>
+
+        <h3 class="section-title">Avisos no celular</h3>
+        <div id="pushArea"></div>
+
+        <button class="primary" id="btnSaveSettings">Salvar preferências</button>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
 </body>
 </html>

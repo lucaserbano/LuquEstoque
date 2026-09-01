@@ -1,335 +1,1142 @@
-        let meds = JSON.parse(localStorage.getItem('luque_meds_data')) || [];
-        let editingId = null;
-        let myChart = null;
+'use strict';
 
-        // --- INICIALIZAÇÃO ---
-        function init() {
-            const now = new Date().getTime();
-            const lastCheck = localStorage.getItem('luque_lastCheck');
+// ---------------------------------------------------------------------------
+// Armazenamento
+// ---------------------------------------------------------------------------
 
-            if (lastCheck) {
-                const oneDay = 1000 * 60 * 60 * 24;
-                const diffMs = now - parseInt(lastCheck);
-                const diffDays = Math.floor(diffMs / oneDay);
+const KEY_MEDS = 'luque_meds_data';
+const KEY_SETTINGS = 'luque_settings';
+const KEY_LEGACY_CHECK = 'luque_lastCheck'; // formato antigo: timestamp em ms
 
-                if (diffDays >= 1) {
-                    let updated = false;
-                    meds.forEach(med => {
-                        if(med.stock > 0) {
-                            const reduction = diffDays * med.dose;
-                            const oldStock = med.stock;
-                            med.stock = Math.max(0, med.stock - reduction);
+const DEFAULT_SETTINGS = {
+  lastConsumedDay: null,
+  alertDays: 5,
+  groupDays: 10,
+  pushEnabled: false,
+  deviceId: null
+};
 
-                            // Log automático
-                            logAction(med, 'Auto-Consumo', -reduction);
-                            updated = true;
-                        }
-                    });
+let meds = [];
+let settings = { ...DEFAULT_SETTINGS };
+let chart = null;
 
-                    if(updated) {
-                        alert(`Estoque atualizado! Passaram-se ${diffDays} dias.`);
-                        localStorage.setItem('luque_lastCheck', now);
-                        saveData();
-                    }
-                }
-            } else {
-                localStorage.setItem('luque_lastCheck', now);
-            }
-            renderList();
-        }
+// Guarda o alvo dos modais de reposição / edição. Usamos o id da medicação,
+// nunca o índice: a lista é reordenada a cada gravação.
+let editingId = null;
+let refillingId = null;
 
-        function saveData() {
-            // Ordenação Automática: Menor estoque primeiro
-            meds.sort((a, b) => a.stock - b.stock);
+// ---------------------------------------------------------------------------
+// Utilidades
+// ---------------------------------------------------------------------------
 
-            localStorage.setItem('luque_meds_data', JSON.stringify(meds));
-            renderList();
-        }
+function uid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return 'id-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+}
 
-        // Sistema de Log
-        function logAction(med, action, change) {
-            if(!med.history) med.history = [];
-            const date = new Date().toLocaleDateString('pt-BR');
-            // Adiciona no começo do array
-            med.history.unshift({ date, action, change, final: med.stock });
-            // Limita a 20 entradas para não pesar
-            if(med.history.length > 20) med.history.pop();
-        }
+function pad(n) {
+  return String(n).padStart(2, '0');
+}
 
-        // --- VISUAL ---
-        function calculateInfo(stock, dose) {
-            if (dose <= 0) return { dateStr: "---", daysLeft: 999 };
-            const daysLeft = Math.floor(stock / dose);
-            const endDate = new Date();
-            endDate.setDate(endDate.getDate() + daysLeft);
-            return {
-                dateStr: endDate.toLocaleDateString('pt-BR', {day:'2-digit', month:'2-digit'}),
-                fullDate: endDate.toISOString().split('T')[0].replace(/-/g, ''), // Formato YYYYMMDD
-                daysLeft: daysLeft
-            };
-        }
+/** Dia local no formato YYYY-MM-DD. */
+function dayStr(date) {
+  const d = date || new Date();
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
 
-        function renderList() {
-            const list = document.getElementById('medList');
-            list.innerHTML = '';
+/**
+ * Converte YYYY-MM-DD num número de dias absoluto.
+ * Passa por Date.UTC de propósito: aritmética com datas locais erra em dias de
+ * mudança de horário, que têm 23 ou 25 horas.
+ */
+function dayNumber(str) {
+  const [y, m, d] = str.split('-').map(Number);
+  return Math.round(Date.UTC(y, m - 1, d) / 86400000);
+}
 
-            // Dados para o gráfico
-            const labels = [];
-            const dataPoints = [];
-            const bgColors = [];
+function daysBetween(fromStr, toStr) {
+  return dayNumber(toStr) - dayNumber(fromStr);
+}
 
-            meds.forEach((med, index) => {
-                const info = calculateInfo(med.stock, med.dose);
+function addDays(baseStr, n) {
+  // Meio-dia evita que o horário de verão empurre a data para o dia anterior.
+  const [y, m, d] = baseStr.split('-').map(Number);
+  const date = new Date(y, m - 1, d, 12, 0, 0);
+  date.setDate(date.getDate() + n);
+  return dayStr(date);
+}
 
-                // Cores
-                let statusClass = 'status-ok'; 
-                let colorCode = 'var(--neon-green)';
-                let tag = '';
+function round2(n) {
+  return Math.round(n * 100) / 100;
+}
 
-                if (info.daysLeft < 7) { 
-                    statusClass = 'status-danger'; 
-                    colorCode = 'var(--danger)'; 
-                    tag = '<div class="tag-danger">🔴 Acabando</div>';
-                } else if (info.daysLeft < 20) { 
-                    statusClass = 'status-warning'; 
-                    colorCode = 'var(--warning)'; 
-                }
+/** Mostra 12 em vez de 12,0 — mas preserva as meias doses. */
+function fmtQty(n) {
+  const v = round2(Number(n) || 0);
+  return (Number.isInteger(v) ? String(v) : v.toFixed(1)).replace('.', ',');
+}
 
-                // Populando gráfico
-                labels.push(med.name);
-                dataPoints.push(med.stock);
-                bgColors.push(info.daysLeft < 7 ? '#ff2a2a' : (info.daysLeft < 20 ? '#ffcc00' : '#0aff0a'));
+function fmtDayBr(ymd) {
+  const [y, m, d] = ymd.split('-');
+  return `${d}/${m}`;
+}
 
-                const li = document.createElement('li');
-                li.className = `med-card ${statusClass}`;
-                li.innerHTML = `
-                    <div class="med-header">
-                        <div>
-                            <div class="med-name">${med.name}</div>
-                            ${tag}
-                        </div>
-                        <div>
-                            <div class="med-qty" style="color:${colorCode}">${parseFloat(med.stock).toFixed(1).replace('.0','')}</div>
-                            <span class="med-unit">unidades</span>
-                        </div>
-                    </div>
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, ch => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  }[ch]));
+}
 
-                    <div class="med-details">
-                        <span>Fim estimado: <strong style="color:white">${info.dateStr}</strong></span>
-                        <span>(${info.daysLeft} dias)</span>
-                    </div>
+function toast(message) {
+  const el = document.getElementById('toast');
+  el.textContent = message;
+  el.classList.add('show');
+  clearTimeout(toast._timer);
+  toast._timer = setTimeout(() => el.classList.remove('show'), 3200);
+}
 
-                    <div class="actions">
-                        <button class="btn-action btn-full" onclick="correction(${index}, 1)" style="color:var(--neon-blue); border-color:var(--neon-blue)">
-                            ⚠️ Esqueci (+1 dia)
-                        </button>
-                        <button class="btn-action btn-full" onclick="refill(${index})" style="color:var(--neon-green); border-color:var(--neon-green)">
-                            🛒 Repor (+)
-                        </button>
+function download(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
-                        <button class="btn-action" onclick="viewHistory(${index})" title="Histórico">📜</button>
-                        <button class="btn-action" onclick="addToCalendar('${med.name}', '${info.fullDate}')" title="Calendário">📅</button>
-                        <button class="btn-action btn-full" onclick="editMed(${index})" style="grid-column: span 2; border-color:#444">✏️ Editar</button>
-                    </div>
-                `;
-                list.appendChild(li);
-            });
+// ---------------------------------------------------------------------------
+// Modelo
+// ---------------------------------------------------------------------------
 
-            renderChart(labels, dataPoints, bgColors);
-        }
+/** Aceita registros do formato antigo e devolve sempre a forma completa. */
+function normalizeMed(raw) {
+  if (!raw || typeof raw !== 'object') return null;
 
-        // --- FUNÇÕES ---
+  const name = typeof raw.name === 'string' ? raw.name.trim() : '';
+  const stock = Number(raw.stock);
+  const dose = Number(raw.dose);
+  if (!name || !Number.isFinite(stock) || !Number.isFinite(dose)) return null;
 
-        function saveMed() {
-            const name = document.getElementById('medName').value;
-            const stock = parseFloat(document.getElementById('medStock').value);
-            const dose = parseFloat(document.getElementById('medDose').value);
+  const box = Number(raw.unitsPerBox);
 
-            if (!name || isNaN(stock) || isNaN(dose)) return alert("Preencha tudo!");
+  return {
+    id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+    name,
+    stock: Math.max(0, round2(stock)),
+    dose: Math.max(0, round2(dose)),
+    unitsPerBox: Number.isFinite(box) && box > 0 ? Math.round(box) : null,
+    lastTakenDay: typeof raw.lastTakenDay === 'string' ? raw.lastTakenDay : null,
+    streak: Number.isFinite(Number(raw.streak)) ? Number(raw.streak) : 0,
+    bestStreak: Number.isFinite(Number(raw.bestStreak)) ? Number(raw.bestStreak) : 0,
+    history: Array.isArray(raw.history) ? raw.history.slice(0, 200) : []
+  };
+}
 
-            if (editingId !== null) {
-                // Ao editar, mantemos o histórico antigo
-                meds[editingId].name = name;
-                meds[editingId].stock = stock;
-                meds[editingId].dose = dose;
-                logAction(meds[editingId], 'Edição Manual', 0);
-            } else {
-                const newMed = { name, stock, dose, history: [] };
-                logAction(newMed, 'Criação', stock);
-                meds.push(newMed);
-            }
+function normalizeSettings(raw) {
+  const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) };
+  s.alertDays = Math.min(60, Math.max(1, Number(s.alertDays) || 5));
+  s.groupDays = Math.min(120, Math.max(s.alertDays, Number(s.groupDays) || 10));
+  if (!s.deviceId) s.deviceId = uid();
+  return s;
+}
 
-            closeModal('addModal');
-            saveData();
-        }
+function load() {
+  let rawMeds = [];
+  try {
+    rawMeds = JSON.parse(localStorage.getItem(KEY_MEDS)) || [];
+  } catch (e) {
+    rawMeds = [];
+  }
+  meds = (Array.isArray(rawMeds) ? rawMeds : []).map(normalizeMed).filter(Boolean);
 
-        function correction(index, days) {
-            const addBack = meds[index].dose * days;
-            meds[index].stock += addBack;
-            logAction(meds[index], 'Esqueci de Tomar', addBack);
-            alert("Estoque corrigido!");
-            saveData();
-        }
+  let rawSettings = null;
+  try {
+    rawSettings = JSON.parse(localStorage.getItem(KEY_SETTINGS));
+  } catch (e) {
+    rawSettings = null;
+  }
+  settings = normalizeSettings(rawSettings);
 
-        function refill(index) {
-            const amount = prompt(`Comprou quantos de ${meds[index].name}?`);
-            if(amount && !isNaN(amount)) {
-                const qtd = parseFloat(amount);
-                meds[index].stock += qtd;
-                logAction(meds[index], 'Reposição', qtd);
-                saveData();
-            }
-        }
+  if (!settings.lastConsumedDay) {
+    // Migração do formato antigo: luque_lastCheck era um timestamp em ms.
+    const legacy = localStorage.getItem(KEY_LEGACY_CHECK);
+    const ts = legacy ? parseInt(legacy, 10) : NaN;
+    settings.lastConsumedDay = Number.isFinite(ts) ? dayStr(new Date(ts)) : dayStr();
+  }
+}
 
-        // --- HISTÓRICO ---
-        function viewHistory(index) {
-            const med = meds[index];
-            document.getElementById('histTitle').innerText = med.name;
-            const list = document.getElementById('historyList');
-            list.innerHTML = '';
+function save() {
+  // Ordena por urgência real (dias restantes), não pela quantidade absoluta:
+  // 30 comprimidos a 3/dia acabam antes de 20 comprimidos a 1/dia.
+  meds.sort((a, b) => daysLeftOf(a) - daysLeftOf(b));
+  localStorage.setItem(KEY_MEDS, JSON.stringify(meds));
+  localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
+  render();
+  schedulePushSync();
+}
 
-            if(!med.history || med.history.length === 0) {
-                list.innerHTML = '<li class="history-item">Sem histórico recente.</li>';
-            } else {
-                med.history.forEach(h => {
-                    const li = document.createElement('li');
-                    li.className = 'history-item';
-                    const color = h.change > 0 ? '#0aff0a' : (h.change < 0 ? '#ff2a2a' : '#ccc');
-                    const signal = h.change > 0 ? '+' : '';
-                    li.innerHTML = `
-                        <div>
-                            <div style="color:white">${h.action}</div>
-                            <div class="hist-date">${h.date}</div>
-                        </div>
-                        <div style="font-weight:bold; color:${color}">
-                            ${signal}${h.change} (Total: ${parseFloat(h.final).toFixed(1)})
-                        </div>
-                    `;
-                    list.appendChild(li);
-                });
-            }
-            openModal('historyModal');
-        }
+function findMed(id) {
+  return meds.find(m => m.id === id) || null;
+}
 
-        // --- CALENDÁRIO (Arquivo .ics) ---
-        function addToCalendar(name, dateStr) {
-            if(!dateStr || dateStr === "---") return alert("Data indefinida.");
+function logAction(med, action, change) {
+  if (!med.history) med.history = [];
 
-            // Cria conteúdo do arquivo ICS
-            const icsContent = 
-`BEGIN:VCALENDAR
-VERSION:2.0
-BEGIN:VEVENT
-DTSTART;VALUE=DATE:${dateStr}
-DTEND;VALUE=DATE:${dateStr}
-SUMMARY:Comprar ${name}
-DESCRIPTION:O estoque de ${name} está acabando hoje no LuquEstoque.
-END:VEVENT
-END:VCALENDAR`;
+  const entry = {
+    day: dayStr(),
+    date: new Date().toLocaleDateString('pt-BR'),
+    action,
+    change: round2(change),
+    final: round2(med.stock)
+  };
 
-            const blob = new Blob([icsContent], { type: 'text/calendar' });
-            const url = window.URL.createObjectURL(blob);
-            const anchor = document.createElement('a');
-            anchor.href = url;
-            anchor.download = `comprar_${name}.ics`;
-            document.body.appendChild(anchor);
-            anchor.click();
-            document.body.removeChild(anchor);
-        }
+  // Consumos automáticos seguidos viram uma entrada só, senão as reposições e
+  // edições — que são o que interessa olhar — somem do histórico em dias.
+  const prev = med.history[0];
+  if (prev && prev.action === action && action === 'Consumo automático' && prev.day === entry.day) {
+    prev.change = round2(prev.change + entry.change);
+    prev.final = entry.final;
+    return;
+  }
 
-        // --- BACKUP & RESTORE ---
-        function exportData() {
-            const dataStr = JSON.stringify(meds);
-            const blob = new Blob([dataStr], { type: 'application/json' });
-            const url = window.URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url;
-            a.download = `backup_luquestoque_${new Date().toISOString().slice(0,10)}.json`;
-            document.body.appendChild(a);
-            a.click();
-            document.body.removeChild(a);
-        }
+  med.history.unshift(entry);
+  if (med.history.length > 200) med.history.length = 200;
+}
 
-        function importData(input) {
-            const file = input.files[0];
-            if(!file) return;
+// ---------------------------------------------------------------------------
+// Consumo diário
+// ---------------------------------------------------------------------------
 
-            const reader = new FileReader();
-            reader.onload = function(e) {
-                try {
-                    const imported = JSON.parse(e.target.result);
-                    if(Array.isArray(imported)) {
-                        meds = imported;
-                        saveData();
-                        alert("Dados restaurados com sucesso!");
-                    } else {
-                        alert("Arquivo inválido.");
-                    }
-                } catch(err) {
-                    alert("Erro ao ler arquivo.");
-                }
-            };
-            reader.readAsText(file);
-        }
+function daysLeftOf(med) {
+  if (!(med.dose > 0)) return Infinity;
+  return Math.floor(med.stock / med.dose);
+}
 
-        // --- CHART ---
-        function renderChart(labels, data, colors) {
-            const ctx = document.getElementById('stockChart').getContext('2d');
-            if(myChart) myChart.destroy();
+function infoOf(med) {
+  const daysLeft = daysLeftOf(med);
+  if (!Number.isFinite(daysLeft)) {
+    return { daysLeft: Infinity, endDay: null, endLabel: '—' };
+  }
+  const endDay = addDays(dayStr(), daysLeft);
+  return { daysLeft, endDay, endLabel: fmtDayBr(endDay) };
+}
 
-            myChart = new Chart(ctx, {
-                type: 'bar',
-                data: {
-                    labels: labels,
-                    datasets: [{
-                        label: 'Estoque',
-                        data: data,
-                        backgroundColor: colors,
-                        borderRadius: 4
-                    }]
-                },
-                options: {
-                    responsive: true,
-                    plugins: { legend: { display: false } },
-                    scales: {
-                        y: { ticks: { color: '#555' }, grid: { color: '#222' } },
-                        x: { ticks: { color: '#fff', font: {size: 10} }, grid: { display: false } }
-                    }
-                }
-            });
-        }
+/**
+ * Desconta os dias inteiros já transcorridos desde a última vez que contamos.
+ * A âncora é uma data de calendário, e avança SEMPRE — inclusive quando nada
+ * foi descontado. Ancorar em timestamp e só avançar quando havia estoque era
+ * o que fazia a conta derivar.
+ */
+function applyDailyConsumption() {
+  const today = dayStr();
+  const missed = daysBetween(settings.lastConsumedDay, today);
 
-        // UI HELPERS
-        function openModal(id) { document.getElementById(id).style.display = 'block'; }
-        function closeModal(id) { 
-            document.getElementById(id).style.display = 'none'; 
-            if(id === 'addModal') {
-                editingId = null;
-                document.getElementById('medName').value = '';
-                document.getElementById('medStock').value = '';
-                document.getElementById('medDose').value = '';
-                document.getElementById('deleteBtn').style.display = 'none';
-                document.getElementById('modalTitle').innerText = "Novo Item";
-            }
-        }
-        function editMed(index) {
-            editingId = index;
-            document.getElementById('modalTitle').innerText = "Editar " + meds[index].name;
-            document.getElementById('medName').value = meds[index].name;
-            document.getElementById('medStock').value = meds[index].stock;
-            document.getElementById('medDose').value = meds[index].dose;
-            document.getElementById('deleteBtn').style.display = 'block';
-            openModal('addModal');
-        }
-        function deleteMed() {
-            if(editingId !== null && confirm("Apagar mesmo?")) {
-                meds.splice(editingId, 1);
-                closeModal('addModal');
-                saveData();
-            }
-        }
+  if (missed <= 0) {
+    // Relógio do aparelho voltou no tempo; realinha sem descontar nada.
+    if (missed < 0) settings.lastConsumedDay = today;
+    return 0;
+  }
 
-        // PWA
-        if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  let touched = 0;
+  meds.forEach(med => {
+    if (med.dose > 0 && med.stock > 0) {
+      const before = med.stock;
+      med.stock = Math.max(0, round2(med.stock - med.dose * missed));
+      if (med.stock !== before) {
+        logAction(med, 'Consumo automático', med.stock - before);
+        touched++;
+      }
+    }
+  });
 
-        init();
+  settings.lastConsumedDay = today;
+  return touched > 0 ? missed : 0;
+}
+
+// ---------------------------------------------------------------------------
+// Hábito
+// ---------------------------------------------------------------------------
+
+function takenToday(med) {
+  return med.lastTakenDay === dayStr();
+}
+
+/** A sequência só continua viva se o último check-in foi hoje ou ontem. */
+function currentStreak(med) {
+  if (!med.lastTakenDay) return 0;
+  const gap = daysBetween(med.lastTakenDay, dayStr());
+  return gap <= 1 ? med.streak : 0;
+}
+
+function checkIn(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  const today = dayStr();
+  if (med.lastTakenDay === today) {
+    toast(`${med.name} já estava marcado hoje.`);
+    return;
+  }
+
+  const gap = med.lastTakenDay ? daysBetween(med.lastTakenDay, today) : null;
+  med.streak = gap === 1 ? med.streak + 1 : 1;
+  med.bestStreak = Math.max(med.bestStreak, med.streak);
+  med.lastTakenDay = today;
+
+  // De propósito não mexe no estoque: o desconto diário já cobre este dia.
+  logAction(med, 'Tomei', 0);
+  save();
+
+  toast(med.streak > 1
+    ? `✅ ${med.name} — ${med.streak} dias seguidos!`
+    : `✅ ${med.name} marcado.`);
+}
+
+function forgot(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  med.stock = round2(med.stock + med.dose);
+  med.streak = 0;
+  logAction(med, 'Esqueci de tomar', med.dose);
+  save();
+  toast(`Estoque de ${med.name} corrigido (+${fmtQty(med.dose)}).`);
+}
+
+// ---------------------------------------------------------------------------
+// Renderização
+// ---------------------------------------------------------------------------
+
+function statusOf(daysLeft) {
+  if (daysLeft <= settings.alertDays) return 'danger';
+  if (daysLeft <= settings.groupDays) return 'warning';
+  return 'ok';
+}
+
+function render() {
+  renderBuyPanel();
+  renderTodayBar();
+  renderList();
+  renderChart();
+}
+
+function renderList() {
+  const list = document.getElementById('medList');
+  const empty = document.getElementById('emptyState');
+  list.innerHTML = '';
+
+  empty.hidden = meds.length > 0;
+  document.getElementById('chartSection').hidden = meds.length === 0;
+
+  meds.forEach(med => {
+    const info = infoOf(med);
+    const status = statusOf(info.daysLeft);
+    const streak = currentStreak(med);
+    const done = takenToday(med);
+
+    const tag = status === 'danger'
+      ? '<div class="tag tag-danger">🔴 Acabando</div>'
+      : status === 'warning'
+        ? '<div class="tag tag-warning">🟡 Vai acabar em breve</div>'
+        : '';
+
+    const streakChip = streak > 0
+      ? `<span class="chip chip-streak" title="Recorde: ${med.bestStreak} dias">🔥 ${streak}d</span>`
+      : '';
+
+    const li = document.createElement('li');
+    li.className = `med-card status-${status}${done ? ' is-done' : ''}`;
+    li.innerHTML = `
+      <div class="med-header">
+        <div class="med-heading">
+          <div class="med-name">${escapeHtml(med.name)}</div>
+          <div class="med-meta">${tag}${streakChip}</div>
+        </div>
+        <div class="med-amount">
+          <div class="med-qty">${fmtQty(med.stock)}</div>
+          <span class="med-unit">unidades</span>
+        </div>
+      </div>
+
+      <div class="med-details">
+        <span>Fim estimado: <strong>${info.endLabel}</strong></span>
+        <span>${Number.isFinite(info.daysLeft) ? `${info.daysLeft} dias` : 'sem dose definida'}</span>
+      </div>
+
+      <div class="actions">
+        <button class="btn-action btn-take${done ? ' taken' : ''}" data-act="take" data-id="${med.id}">
+          ${done ? '✅ Tomado hoje' : '✅ Tomei hoje'}
+        </button>
+        <button class="btn-action btn-refill" data-act="refill" data-id="${med.id}">🛒 Repor</button>
+
+        <button class="btn-action btn-icon" data-act="forgot" data-id="${med.id}" title="Esqueci de tomar (+1 dia)">⚠️</button>
+        <button class="btn-action btn-icon" data-act="history" data-id="${med.id}" title="Histórico">📜</button>
+        <button class="btn-action btn-icon" data-act="calendar" data-id="${med.id}" title="Lembrete no calendário">📅</button>
+        <button class="btn-action btn-icon" data-act="edit" data-id="${med.id}" title="Editar">✏️</button>
+      </div>
+    `;
+    list.appendChild(li);
+  });
+}
+
+function renderTodayBar() {
+  const bar = document.getElementById('todayBar');
+  const active = meds.filter(m => m.dose > 0);
+
+  if (active.length === 0) {
+    bar.hidden = true;
+    return;
+  }
+
+  const done = active.filter(takenToday).length;
+  const pct = Math.round((done / active.length) * 100);
+  const allDone = done === active.length;
+
+  bar.hidden = false;
+  bar.innerHTML = `
+    <div class="today-top">
+      <span>${allDone ? '🎉 Tudo tomado hoje' : 'Tomados hoje'}</span>
+      <strong>${done} de ${active.length}</strong>
+    </div>
+    <div class="today-track"><div class="today-fill${allDone ? ' full' : ''}" style="width:${pct}%"></div></div>
+  `;
+}
+
+function renderBuyPanel() {
+  const panel = document.getElementById('buyPanel');
+  const { urgent, soon } = shoppingGroups();
+
+  if (urgent.length === 0) {
+    panel.hidden = true;
+    return;
+  }
+
+  const line = med => {
+    const info = infoOf(med);
+    return `<li><span>${escapeHtml(med.name)}</span><span class="days">${info.daysLeft}d</span></li>`;
+  };
+
+  panel.hidden = false;
+  panel.innerHTML = `
+    <h2 class="buy-title">🛒 Hora de comprar</h2>
+    <ul class="buy-list urgent">${urgent.map(line).join('')}</ul>
+    ${soon.length ? `
+      <p class="buy-sub">Já que vai à farmácia, aproveite e leve:</p>
+      <ul class="buy-list soon">${soon.map(line).join('')}</ul>
+    ` : ''}
+    <button class="primary" id="btnOpenShop">Ver lista de compras</button>
+  `;
+
+  document.getElementById('btnOpenShop').addEventListener('click', openShoppingList);
+}
+
+function renderChart() {
+  const canvas = document.getElementById('stockChart');
+  if (!canvas || typeof Chart === 'undefined' || meds.length === 0) return;
+
+  const palette = { danger: '#ff2a2a', warning: '#ffcc00', ok: '#0aff0a' };
+
+  const labels = meds.map(m => m.name);
+  const data = meds.map(m => m.stock);
+  const colors = meds.map(m => palette[statusOf(daysLeftOf(m))]);
+
+  if (chart) chart.destroy();
+  chart = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [{ label: 'Estoque', data, backgroundColor: colors, borderRadius: 6 }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false } },
+      scales: {
+        y: { beginAtZero: true, ticks: { color: '#666' }, grid: { color: '#222' } },
+        x: { ticks: { color: '#eee', font: { size: 10 } }, grid: { display: false } }
+      }
+    }
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Lista de compras agrupada
+// ---------------------------------------------------------------------------
+
+function shoppingGroups() {
+  const urgent = [];
+  const soon = [];
+
+  meds.forEach(med => {
+    const d = daysLeftOf(med);
+    if (!Number.isFinite(d)) return;
+    if (d <= settings.alertDays) urgent.push(med);
+    else if (d <= settings.groupDays) soon.push(med);
+  });
+
+  return { urgent, soon };
+}
+
+function shoppingText() {
+  const { urgent, soon } = shoppingGroups();
+  const lines = ['Lista de compras — LuquEstoque', ''];
+
+  const describe = med => {
+    const info = infoOf(med);
+    const boxes = med.unitsPerBox ? ` (~${Math.ceil((med.dose * 30) / med.unitsPerBox)} caixa(s) p/ 30 dias)` : '';
+    return `- ${med.name} — acaba em ${info.daysLeft} dia(s), ${info.endLabel}${boxes}`;
+  };
+
+  lines.push('Urgente:');
+  urgent.forEach(m => lines.push(describe(m)));
+
+  if (soon.length) {
+    lines.push('', 'Aproveite a ida:');
+    soon.forEach(m => lines.push(describe(m)));
+  }
+
+  return lines.join('\n');
+}
+
+function openShoppingList() {
+  const { urgent, soon } = shoppingGroups();
+  if (urgent.length === 0) {
+    toast('Nada urgente por enquanto.');
+    return;
+  }
+
+  const block = (title, items, cls) => !items.length ? '' : `
+    <h3 class="shop-heading ${cls}">${title}</h3>
+    <ul class="shop-list">
+      ${items.map(m => {
+        const info = infoOf(m);
+        const boxes = m.unitsPerBox
+          ? `<span class="shop-hint">≈ ${Math.ceil((m.dose * 30) / m.unitsPerBox)} caixa(s) para 30 dias</span>`
+          : '';
+        return `<li>
+          <div class="shop-name">${escapeHtml(m.name)}${boxes}</div>
+          <div class="shop-days">${info.daysLeft}d<span>${info.endLabel}</span></div>
+        </li>`;
+      }).join('')}
+    </ul>`;
+
+  document.getElementById('shopContent').innerHTML =
+    block('Urgente', urgent, 'urgent') +
+    block('Aproveite a ida', soon, 'soon');
+
+  openModal('shopModal');
+}
+
+// ---------------------------------------------------------------------------
+// Calendário (.ics)
+// ---------------------------------------------------------------------------
+
+function icsEscape(text) {
+  return String(text)
+    .replace(/\\/g, '\\\\')
+    .replace(/;/g, '\\;')
+    .replace(/,/g, '\\,')
+    .replace(/\n/g, '\\n');
+}
+
+/** O padrão exige linhas de no máximo 75 octetos; as seguintes começam com espaço. */
+function icsFold(line) {
+  if (line.length <= 75) return line;
+  const parts = [line.slice(0, 75)];
+  let rest = line.slice(75);
+  while (rest.length > 74) {
+    parts.push(' ' + rest.slice(0, 74));
+    rest = rest.slice(74);
+  }
+  if (rest) parts.push(' ' + rest);
+  return parts.join('\r\n');
+}
+
+function buildIcs(summary, description, ymd) {
+  const compact = ymd.replace(/-/g, '');
+  const end = addDays(ymd, 1).replace(/-/g, ''); // DTEND é exclusivo em all-day
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0] + 'Z';
+
+  const lines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//LuquEstoque//Farmacia Pessoal//PT-BR',
+    'CALSCALE:GREGORIAN',
+    'BEGIN:VEVENT',
+    `UID:${uid()}@luquestoque`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART;VALUE=DATE:${compact}`,
+    `DTEND;VALUE=DATE:${end}`,
+    `SUMMARY:${icsEscape(summary)}`,
+    `DESCRIPTION:${icsEscape(description)}`,
+    'BEGIN:VALARM',
+    'ACTION:DISPLAY',
+    // Relativo à meia-noite do dia do evento: dispara às 9h.
+    'TRIGGER:PT9H',
+    `DESCRIPTION:${icsEscape(summary)}`,
+    'END:VALARM',
+    'END:VEVENT',
+    'END:VCALENDAR'
+  ];
+
+  return lines.map(icsFold).join('\r\n') + '\r\n';
+}
+
+function calendarForMed(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  const info = infoOf(med);
+  if (!info.endDay) {
+    toast('Defina a dose diária para calcular a data.');
+    return;
+  }
+
+  // Lembrar antes de acabar, não no dia em que acaba — mas nunca no passado.
+  const today = dayStr();
+  let target = addDays(info.endDay, -settings.alertDays);
+  if (daysBetween(today, target) < 0) target = today;
+
+  download(
+    `comprar-${med.name.replace(/[^\w\-]+/g, '-').toLowerCase()}.ics`,
+    buildIcs(
+      `Comprar ${med.name}`,
+      `Estoque de ${med.name} acaba em ${info.endLabel} (${info.daysLeft} dias). — LuquEstoque`,
+      target
+    ),
+    'text/calendar'
+  );
+  toast('Evento gerado. Abra o arquivo para adicionar ao calendário.');
+}
+
+function calendarForList() {
+  const { urgent } = shoppingGroups();
+  if (urgent.length === 0) return;
+
+  const today = dayStr();
+  const soonest = urgent.reduce((min, m) => {
+    const d = daysLeftOf(m);
+    return d < min ? d : min;
+  }, Infinity);
+
+  let target = addDays(today, Math.max(0, soonest - settings.alertDays));
+  if (daysBetween(today, target) < 0) target = today;
+
+  const names = urgent.map(m => m.name).join(', ');
+  download(
+    'lista-de-compras-luquestoque.ics',
+    buildIcs(`Farmácia: ${names}`, shoppingText(), target),
+    'text/calendar'
+  );
+  toast('Evento gerado com a lista completa.');
+}
+
+// ---------------------------------------------------------------------------
+// Modais e formulários
+// ---------------------------------------------------------------------------
+
+function openModal(id) {
+  document.getElementById(id).classList.add('open');
+  document.body.classList.add('modal-open');
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.remove('open');
+  document.body.classList.remove('modal-open');
+  if (id === 'addModal') resetAddForm();
+}
+
+function resetAddForm() {
+  editingId = null;
+  ['medName', 'medStock', 'medDose', 'medBox'].forEach(f => {
+    document.getElementById(f).value = '';
+  });
+  document.getElementById('btnDeleteMed').hidden = true;
+  document.getElementById('modalTitle').textContent = 'Nova medicação';
+}
+
+function openEdit(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  editingId = id;
+  document.getElementById('modalTitle').textContent = 'Editar medicação';
+  document.getElementById('medName').value = med.name;
+  document.getElementById('medStock').value = med.stock;
+  document.getElementById('medDose').value = med.dose;
+  document.getElementById('medBox').value = med.unitsPerBox || '';
+  document.getElementById('btnDeleteMed').hidden = false;
+  openModal('addModal');
+}
+
+function saveMed() {
+  const name = document.getElementById('medName').value.trim();
+  const stock = parseFloat(document.getElementById('medStock').value);
+  const dose = parseFloat(document.getElementById('medDose').value);
+  const boxRaw = parseInt(document.getElementById('medBox').value, 10);
+  const unitsPerBox = Number.isFinite(boxRaw) && boxRaw > 0 ? boxRaw : null;
+
+  if (!name) return toast('Dê um nome à medicação.');
+  if (!Number.isFinite(stock) || stock < 0) return toast('Informe o estoque atual.');
+  if (!Number.isFinite(dose) || dose < 0) return toast('Informe a dose diária.');
+
+  if (editingId) {
+    const med = findMed(editingId);
+    if (med) {
+      const delta = round2(stock) - med.stock;
+      med.name = name;
+      med.stock = round2(stock);
+      med.dose = round2(dose);
+      med.unitsPerBox = unitsPerBox;
+      logAction(med, 'Edição manual', delta);
+    }
+  } else {
+    const med = normalizeMed({ name, stock, dose, unitsPerBox, history: [] });
+    logAction(med, 'Cadastro', stock);
+    meds.push(med);
+  }
+
+  closeModal('addModal');
+  save();
+  toast('Salvo.');
+}
+
+function deleteMed() {
+  if (!editingId) return;
+  const med = findMed(editingId);
+  if (!med) return;
+  if (!confirm(`Apagar "${med.name}" e todo o histórico dela?`)) return;
+
+  meds = meds.filter(m => m.id !== editingId);
+  closeModal('addModal');
+  save();
+  toast('Medicação removida.');
+}
+
+function openRefill(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  refillingId = id;
+  document.getElementById('refillTitle').textContent = `Repor ${med.name}`;
+  document.getElementById('refillBoxes').value = '';
+  document.getElementById('refillUnits').value = '';
+
+  const hasBox = Boolean(med.unitsPerBox);
+  document.getElementById('refillBoxWrap').hidden = !hasBox;
+  document.getElementById('refillBoxHint').textContent = hasBox
+    ? `Cada caixa tem ${med.unitsPerBox} unidades.`
+    : '';
+
+  updateRefillPreview();
+  openModal('refillModal');
+}
+
+function refillTotal() {
+  const med = findMed(refillingId);
+  if (!med) return 0;
+  const boxes = parseFloat(document.getElementById('refillBoxes').value) || 0;
+  const units = parseFloat(document.getElementById('refillUnits').value) || 0;
+  return round2(boxes * (med.unitsPerBox || 0) + units);
+}
+
+function updateRefillPreview() {
+  const med = findMed(refillingId);
+  const preview = document.getElementById('refillPreview');
+  if (!med) return;
+
+  const total = refillTotal();
+  if (total <= 0) {
+    preview.textContent = '';
+    return;
+  }
+
+  const after = round2(med.stock + total);
+  const days = med.dose > 0 ? Math.floor(after / med.dose) : null;
+  preview.innerHTML = `+${fmtQty(total)} unidades → total ${fmtQty(after)}` +
+    (days !== null ? `, dura ${days} dias (até ${fmtDayBr(addDays(dayStr(), days))})` : '');
+}
+
+function confirmRefill() {
+  const med = findMed(refillingId);
+  if (!med) return;
+
+  const total = refillTotal();
+  if (total <= 0) return toast('Informe a quantidade comprada.');
+
+  med.stock = round2(med.stock + total);
+  logAction(med, 'Reposição', total);
+  closeModal('refillModal');
+  save();
+  toast(`+${fmtQty(total)} em ${med.name}.`);
+}
+
+function viewHistory(id) {
+  const med = findMed(id);
+  if (!med) return;
+
+  document.getElementById('histTitle').textContent = med.name;
+  const list = document.getElementById('historyList');
+
+  if (!med.history || med.history.length === 0) {
+    list.innerHTML = '<li class="history-item">Sem histórico ainda.</li>';
+  } else {
+    list.innerHTML = med.history.map(h => {
+      const cls = h.change > 0 ? 'up' : h.change < 0 ? 'down' : 'flat';
+      const sign = h.change > 0 ? '+' : '';
+      const amount = h.change === 0 ? '—' : `${sign}${fmtQty(h.change)}`;
+      return `<li class="history-item">
+        <div>
+          <div class="hist-action">${escapeHtml(h.action)}</div>
+          <div class="hist-date">${escapeHtml(h.date || h.day || '')}</div>
+        </div>
+        <div class="hist-change ${cls}">${amount}<span>total ${fmtQty(h.final)}</span></div>
+      </li>`;
+    }).join('');
+  }
+
+  openModal('historyModal');
+}
+
+// ---------------------------------------------------------------------------
+// Preferências
+// ---------------------------------------------------------------------------
+
+function openSettings() {
+  document.getElementById('setAlert').value = settings.alertDays;
+  document.getElementById('setGroup').value = settings.groupDays;
+  renderPushArea();
+  openModal('settingsModal');
+}
+
+function saveSettings() {
+  const alertDays = parseInt(document.getElementById('setAlert').value, 10);
+  const groupDays = parseInt(document.getElementById('setGroup').value, 10);
+
+  if (!Number.isFinite(alertDays) || alertDays < 1) return toast('Prazo de aviso inválido.');
+  if (!Number.isFinite(groupDays) || groupDays < alertDays) {
+    return toast('O prazo de agrupamento precisa ser maior ou igual ao de aviso.');
+  }
+
+  settings.alertDays = alertDays;
+  settings.groupDays = groupDays;
+  closeModal('settingsModal');
+  save();
+  toast('Preferências salvas.');
+}
+
+// ---------------------------------------------------------------------------
+// Backup
+// ---------------------------------------------------------------------------
+
+function exportData() {
+  const payload = {
+    version: 2,
+    app: 'LuquEstoque',
+    exportedAt: new Date().toISOString(),
+    settings,
+    meds
+  };
+  download(
+    `backup-luquestoque-${dayStr()}.json`,
+    JSON.stringify(payload, null, 2),
+    'application/json'
+  );
+  toast('Backup salvo.');
+}
+
+function importData(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    let parsed;
+    try {
+      parsed = JSON.parse(e.target.result);
+    } catch (err) {
+      input.value = '';
+      return toast('Arquivo não é um JSON válido.');
+    }
+
+    // Aceita tanto o envelope novo quanto o array puro das versões antigas.
+    const rawMeds = Array.isArray(parsed) ? parsed : parsed && parsed.meds;
+    if (!Array.isArray(rawMeds)) {
+      input.value = '';
+      return toast('Arquivo não parece um backup do LuquEstoque.');
+    }
+
+    const imported = rawMeds.map(normalizeMed).filter(Boolean);
+    if (imported.length === 0) {
+      input.value = '';
+      return toast('Nenhuma medicação válida no arquivo.');
+    }
+
+    const skipped = rawMeds.length - imported.length;
+    if (!confirm(`Restaurar ${imported.length} medicação(ões)? Isso substitui os dados atuais.`)) {
+      input.value = '';
+      return;
+    }
+
+    meds = imported;
+    if (!Array.isArray(parsed) && parsed.settings) {
+      settings = normalizeSettings({ ...parsed.settings, deviceId: settings.deviceId });
+    }
+    // Restaurar num aparelho novo não pode disparar desconto retroativo.
+    settings.lastConsumedDay = dayStr();
+
+    input.value = '';
+    save();
+    toast(skipped > 0
+      ? `Restaurado. ${skipped} registro(s) inválido(s) ignorado(s).`
+      : 'Dados restaurados.');
+  };
+  reader.readAsText(file);
+}
+
+// ---------------------------------------------------------------------------
+// Push
+// ---------------------------------------------------------------------------
+
+function pushConfig() {
+  const cfg = window.LUQUE_CONFIG || {};
+  return (cfg.pushEndpoint && cfg.vapidPublicKey) ? cfg : null;
+}
+
+function pushSupported() {
+  return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+}
+
+function urlBase64ToUint8Array(base64String) {
+  const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+  const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(base64);
+  return Uint8Array.from([...raw].map(c => c.charCodeAt(0)));
+}
+
+function renderPushArea() {
+  const area = document.getElementById('pushArea');
+  const cfg = pushConfig();
+
+  if (!cfg) {
+    area.innerHTML = `<p class="field-hint">
+      Servidor de avisos ainda não configurado. Siga <code>server/README.md</code>
+      e preencha <code>config.js</code> para ativar.
+    </p>`;
+    return;
+  }
+
+  if (!pushSupported()) {
+    area.innerHTML = `<p class="field-hint">
+      Este navegador não suporta avisos. No iPhone, é preciso abrir o app
+      pelo ícone da tela de início.
+    </p>`;
+    return;
+  }
+
+  if (Notification.permission === 'denied') {
+    area.innerHTML = `<p class="field-hint">
+      Avisos bloqueados nas configurações do sistema. Libere as notificações
+      do LuquEstoque para voltar a receber.
+    </p>`;
+    return;
+  }
+
+  if (settings.pushEnabled && Notification.permission === 'granted') {
+    area.innerHTML = `
+      <p class="field-hint">🔔 Avisos ativos. A verificação roda todo dia de manhã.</p>
+      <button class="btn-tool wide" id="btnPushOff">Desativar avisos</button>`;
+    document.getElementById('btnPushOff').addEventListener('click', disablePush);
+  } else {
+    area.innerHTML = `
+      <p class="field-hint">
+        Receba um aviso quando faltarem ${settings.alertDays} dias para alguma medicação acabar.
+      </p>
+      <button class="btn-tool wide" id="btnPushOn">🔔 Ativar avisos</button>`;
+    document.getElementById('btnPushOn').addEventListener('click', enablePush);
+  }
+}
+
+async function enablePush() {
+  const cfg = pushConfig();
+  if (!cfg) return;
+
+  try {
+    // requestPermission precisa partir de um gesto do usuário — por isso está
+    // amarrado ao clique do botão, e não ao carregamento da página.
+    const permission = await Notification.requestPermission();
+    if (permission !== 'granted') {
+      toast('Permissão de notificação negada.');
+      renderPushArea();
+      return;
+    }
+
+    const reg = await navigator.serviceWorker.ready;
+    const subscription = await reg.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(cfg.vapidPublicKey)
+    });
+
+    settings.pushEnabled = true;
+    await syncPush(subscription);
+    save();
+    renderPushArea();
+    toast('Avisos ativados.');
+  } catch (err) {
+    console.error(err);
+    toast('Não foi possível ativar os avisos.');
+  }
+}
+
+async function disablePush() {
+  const cfg = pushConfig();
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const subscription = await reg.pushManager.getSubscription();
+    if (subscription) {
+      if (cfg) {
+        await fetch(`${cfg.pushEndpoint}/unsubscribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: settings.deviceId })
+        }).catch(() => {});
+      }
+      await subscription.unsubscribe();
+    }
+  } catch (err) {
+    console.error(err);
+  }
+
+  settings.pushEnabled = false;
+  save();
+  renderPushArea();
+  toast('Avisos desativados.');
+}
+
+/**
+ * Manda ao servidor a fotografia atual do estoque. O cron recalcula os dias
+ * restantes a partir de `asOf`, então o servidor continua correto mesmo se o
+ * app ficar dias sem abrir.
+ */
+async function syncPush(existingSubscription) {
+  const cfg = pushConfig();
+  if (!cfg || !settings.pushEnabled || !pushSupported()) return;
+
+  try {
+    const reg = await navigator.serviceWorker.ready;
+    const subscription = existingSubscription || await reg.pushManager.getSubscription();
+    if (!subscription) return;
+
+    await fetch(`${cfg.pushEndpoint}/subscribe`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        deviceId: settings.deviceId,
+        subscription,
+        asOf: dayStr(),
+        alertDays: settings.alertDays,
+        groupDays: settings.groupDays,
+        meds: meds
+          .filter(m => m.dose > 0)
+          .map(m => ({ name: m.name, stock: m.stock, dose: m.dose }))
+      })
+    });
+  } catch (err) {
+    console.error('sync push falhou', err);
+  }
+}
+
+let syncTimer = null;
+function schedulePushSync() {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncPush(), 1500);
+}
+
+// ---------------------------------------------------------------------------
+// Eventos
+// ---------------------------------------------------------------------------
+
+function bindEvents() {
+  // Delegação: os cards são recriados a cada render, então nada de onclick inline.
+  document.getElementById('medList').addEventListener('click', event => {
+    const btn = event.target.closest('button[data-act]');
+    if (!btn) return;
+
+    const { act, id } = btn.dataset;
+    ({
+      take: checkIn,
+      forgot,
+      refill: openRefill,
+      history: viewHistory,
+      calendar: calendarForMed,
+      edit: openEdit
+    })[act]?.(id);
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => closeModal(btn.dataset.close));
+  });
+
+  document.getElementById('btnAdd').addEventListener('click', () => {
+    resetAddForm();
+    openModal('addModal');
+  });
+
+  document.getElementById('btnSaveMed').addEventListener('click', saveMed);
+  document.getElementById('btnDeleteMed').addEventListener('click', deleteMed);
+  document.getElementById('btnConfirmRefill').addEventListener('click', confirmRefill);
+  document.getElementById('refillBoxes').addEventListener('input', updateRefillPreview);
+  document.getElementById('refillUnits').addEventListener('input', updateRefillPreview);
+
+  document.getElementById('btnSettings').addEventListener('click', openSettings);
+  document.getElementById('btnSaveSettings').addEventListener('click', saveSettings);
+
+  document.getElementById('btnExport').addEventListener('click', exportData);
+  document.getElementById('btnImport').addEventListener('click', () => {
+    document.getElementById('importFile').click();
+  });
+  document.getElementById('importFile').addEventListener('change', e => importData(e.target));
+
+  document.getElementById('btnShopIcs').addEventListener('click', calendarForList);
+  document.getElementById('btnShopCopy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shoppingText());
+      toast('Lista copiada.');
+    } catch (err) {
+      toast('Não foi possível copiar.');
+    }
+  });
+
+  // Voltar ao app depois de horas abertas precisa reprocessar a virada do dia.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible') return;
+    const missed = applyDailyConsumption();
+    save();
+    if (missed > 0) toast(`Estoque atualizado: ${missed} dia(s) de consumo.`);
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Início
+// ---------------------------------------------------------------------------
+
+function init() {
+  load();
+  bindEvents();
+
+  const missed = applyDailyConsumption();
+  save();
+
+  if (missed > 0) {
+    toast(`Estoque atualizado: ${missed} dia(s) de consumo descontado(s).`);
+  }
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(err => console.error('SW:', err));
+  }
+}
+
+init();
