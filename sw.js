@@ -1,4 +1,4 @@
-const CACHE_NAME = 'luque-estoque-v3';
+const CACHE_NAME = 'luque-estoque-v4';
 
 const APP_SHELL = [
   './',
@@ -10,6 +10,9 @@ const APP_SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/logo.png',
+  './img/ardosia.webp',
+  './fonts/cinzel-400.woff2',
+  './fonts/cinzel-700.woff2',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js'
 ];
 

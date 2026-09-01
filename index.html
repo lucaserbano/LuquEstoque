@@ -5,6 +5,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>LuquEstoque — Farmácia Pessoal</title>
 
+    <script>
+      // Roda antes do CSS de proposito: aplicar o tema depois da primeira
+      // pintura faz o app abrir no tema errado e piscar.
+      try {
+        var s = JSON.parse(localStorage.getItem('luque_settings') || '{}');
+        if (s.theme === 'pedra') {
+          document.documentElement.setAttribute('data-theme', 'pedra');
+        }
+      } catch (e) { /* localStorage bloqueado: segue no tema padrao */ }
+    </script>
+
     <link rel="manifest" href="manifest.json">
     <link rel="stylesheet" href="styles.css">
 
@@ -24,7 +35,7 @@
     <header class="app-header">
         <img src="icons/logo.png" alt="" class="app-logo" width="44" height="44">
         <div>
-            <h1>LuquEstoque</h1>
+            <h1 class="carved">LuquEstoque</h1>
             <div class="subtitle">Farmácia Pessoal</div>
         </div>
     </header>
@@ -42,12 +53,12 @@
     </p>
 
     <section id="chartSection" class="chart-section" hidden>
-        <h2 class="section-title">Estoque em unidades</h2>
+        <h2 class="section-title carved">Estoque em unidades</h2>
         <div class="chart-box"><canvas id="stockChart"></canvas></div>
     </section>
 
     <section class="tools-section">
-        <h2 class="section-title">Ajustes e dados</h2>
+        <h2 class="section-title carved">Ajustes e dados</h2>
         <div class="tools-grid">
             <button class="btn-tool" id="btnSettings">Preferências</button>
             <button class="btn-tool" id="btnExport">Salvar backup</button>
@@ -148,6 +159,19 @@
                 para você não voltar à farmácia daqui a poucos dias.
             </p>
         </div>
+
+        <h3 class="section-title">Aparência</h3>
+        <div class="theme-choice" role="group" aria-label="Tema do aplicativo">
+          <button type="button" class="theme-option" data-theme-pick="neon">
+            <span class="theme-swatch swatch-neon" aria-hidden="true"></span>
+            Cápsula
+          </button>
+          <button type="button" class="theme-option" data-theme-pick="pedra">
+            <span class="theme-swatch swatch-pedra" aria-hidden="true"></span>
+            Pedra
+          </button>
+        </div>
+        <p class="field-hint">A troca é imediata; não precisa salvar.</p>
 
         <h3 class="section-title">Avisos no celular</h3>
         <div id="pushArea"></div>

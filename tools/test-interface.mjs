@@ -302,5 +302,104 @@ console.log('\nVirgula na dose, pelo formulario');
     d4.querySelector('.med-details').textContent.includes('0,5/dia'), true);
 }
 
+console.log('\nTema: paridade de tokens entre os dois blocos');
+{
+  const css = fs.readFileSync(`${ROOT}/styles.css`, 'utf8');
+  const bloco = (abre) => {
+    const i = css.indexOf(abre);
+    return css.slice(i, css.indexOf('\n}', i));
+  };
+  const tokensDe = (txt) => new Set([...txt.matchAll(/^\s*(--[\w-]+):/gm)].map(m => m[1]));
+
+  const padrao = tokensDe(bloco(':root {'));
+  const pedra = tokensDe(bloco(':root[data-theme="pedra"] {'));
+
+  // Tokens que nao mudam com o tema: espaco, raio, camada, tempo, alvo.
+  const invariantes = t => /^--(s\d|r-|z-|ease|fast|base|alvo)/.test(t);
+  const deCor = [...padrao].filter(t => !invariantes(t));
+
+  const faltando = deCor.filter(t => !pedra.has(t));
+  check('todo token de cor tem contraparte no tema pedra', faltando, []);
+  check('o tema pedra nao inventa token solto',
+    [...pedra].filter(t => !padrao.has(t)), []);
+}
+
+console.log('\nTema: troca, persistencia e validacao');
+{
+  const boot = (settings) => {
+    const d = new JSDOM(html, { url: 'https://exemplo.test/', runScripts: 'outside-only' });
+    const w = d.window;
+    w.localStorage.setItem('luque_meds_data', JSON.stringify([
+      { id: 'a', name: 'Litio', stock: 8, dose: 2, history: [] }
+    ]));
+    if (settings) w.localStorage.setItem('luque_settings', JSON.stringify(settings));
+    w.LUQUE_CONFIG = { pushEndpoint: '', vapidPublicKey: '' };
+    w.eval(fs.readFileSync(`${ROOT}/app.js`, 'utf8'));
+    return w;
+  };
+
+  const w = boot({ lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'd' });
+  const root = () => w.document.documentElement.getAttribute('data-theme');
+  const meta = () => w.document.querySelector('meta[name="theme-color"]').getAttribute('content');
+  const pick = t => w.document.querySelector(`[data-theme-pick="${t}"]`);
+
+  check('comeca no tema padrao, sem atributo', root(), null);
+  check('botao do tema padrao marcado', pick('neon').getAttribute('aria-pressed'), 'true');
+
+  pick('pedra').click();
+  check('troca aplica o atributo', root(), 'pedra');
+  check('barra de status acompanha', meta(), '#2a2a2a');
+  check('marcacao dos botoes inverte', pick('pedra').getAttribute('aria-pressed'), 'true');
+  check('gravou a escolha', JSON.parse(w.localStorage.getItem('luque_settings')).theme, 'pedra');
+
+  pick('neon').click();
+  check('volta para o padrao', root(), null);
+  check('gravou a volta', JSON.parse(w.localStorage.getItem('luque_settings')).theme, 'neon');
+
+  // Persistencia entre sessoes
+  const w2 = boot({ lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'd', theme: 'pedra' });
+  check('tema salvo sobrevive a recarga',
+    w2.document.documentElement.getAttribute('data-theme'), 'pedra');
+
+  // Valor invalido nao pode deixar o app num tema inexistente
+  const w3 = boot({ lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'd', theme: 'marmore' });
+  check('tema desconhecido cai no padrao',
+    w3.document.documentElement.getAttribute('data-theme'), null);
+  check('e e corrigido no armazenamento',
+    JSON.parse(w3.localStorage.getItem('luque_settings')).theme, 'neon');
+}
+
+console.log('\nTema: entalhe e ativos');
+{
+  const d = new JSDOM(html, { url: 'https://exemplo.test/', runScripts: 'outside-only' });
+  const w = d.window;
+  w.localStorage.setItem('luque_meds_data', JSON.stringify([
+    { id: 'a', name: 'Litio', stock: 8, dose: 2, history: [] }
+  ]));
+  w.localStorage.setItem('luque_settings', JSON.stringify({
+    lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'd', theme: 'pedra'
+  }));
+  w.LUQUE_CONFIG = { pushEndpoint: '', vapidPublicKey: '' };
+  w.eval(fs.readFileSync(`${ROOT}/app.js`, 'utf8'));
+
+  const card = w.document.querySelector('.med-card');
+  check('nome da medicacao e inscricao', card.querySelector('.med-name').classList.contains('carved'), true);
+  check('numero de dias e inscricao', card.querySelector('.med-days').classList.contains('carved'), true);
+  check('a marca e inscricao', w.document.querySelector('h1').classList.contains('carved'), true);
+
+  // O script anti-piscada precisa rodar antes da folha de estilo.
+  const posScript = html.indexOf("data-theme', 'pedra'");
+  const posCss = html.indexOf('href="styles.css"');
+  check('tema e aplicado antes do CSS carregar', posScript < posCss, true);
+
+  // Ativos existem e estao no cache do service worker.
+  const sw = fs.readFileSync(`${ROOT}/sw.js`, 'utf8');
+  for (const a of ['img/ardosia.webp', 'fonts/cinzel-400.woff2', 'fonts/cinzel-700.woff2']) {
+    check(`${a} existe`, fs.existsSync(`${ROOT}/${a}`), true);
+    check(`${a} entra no cache offline`, sw.includes(a), true);
+  }
+  check('licenca da fonte versionada', fs.existsSync(`${ROOT}/fonts/OFL.txt`), true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

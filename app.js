@@ -13,8 +13,11 @@ const DEFAULT_SETTINGS = {
   alertDays: 5,
   groupDays: 10,
   pushEnabled: false,
-  deviceId: null
+  deviceId: null,
+  theme: 'neon'
 };
+
+const TEMAS = ['neon', 'pedra'];
 
 let meds = [];
 let settings = { ...DEFAULT_SETTINGS };
@@ -179,6 +182,7 @@ function normalizeSettings(raw) {
   // Sem isso, um valor fora do formato faz dayNumber devolver NaN e o desconto
   // diario zerar todos os estoques de uma vez, em silencio.
   if (!isDayStr(s.lastConsumedDay)) s.lastConsumedDay = null;
+  if (!TEMAS.includes(s.theme)) s.theme = 'neon';
   if (!s.deviceId) s.deviceId = uid();
   return s;
 }
@@ -403,6 +407,45 @@ function forgot(id) {
 }
 
 // ---------------------------------------------------------------------------
+// Tema
+// ---------------------------------------------------------------------------
+
+const THEME_COLOR = { neon: '#050505', pedra: '#2a2a2a' };
+
+/**
+ * O atributo no <html> e o unico interruptor: todo o resto do tema sai da
+ * redefinicao dos tokens no CSS. O script no <head> ja aplicou o tema salvo
+ * antes da primeira pintura; esta funcao cobre a troca em tempo de uso.
+ */
+function applyTheme() {
+  const tema = settings.theme;
+  const root = document.documentElement;
+
+  if (tema === 'neon') root.removeAttribute('data-theme');
+  else root.setAttribute('data-theme', tema);
+
+  // A barra de status do iOS acompanha.
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute('content', THEME_COLOR[tema] || THEME_COLOR.neon);
+
+  document.querySelectorAll('[data-theme-pick]').forEach(btn => {
+    const escolhido = btn.dataset.themePick === tema;
+    btn.classList.toggle('is-active', escolhido);
+    btn.setAttribute('aria-pressed', String(escolhido));
+  });
+}
+
+function setTheme(tema) {
+  if (!TEMAS.includes(tema) || tema === settings.theme) return;
+  settings.theme = tema;
+  applyTheme();
+  // Grava direto, sem passar por save(): trocar o tema nao reordena a lista
+  // nem precisa sincronizar nada com o servidor.
+  localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
+  renderChart(); // o grafico le os tokens do CSS, entao precisa ser refeito
+}
+
+// ---------------------------------------------------------------------------
 // Renderização
 // ---------------------------------------------------------------------------
 
@@ -451,11 +494,11 @@ function renderList() {
     li.innerHTML = `
       <div class="med-header">
         <div class="med-heading">
-          <div class="med-name">${escapeHtml(med.name)}</div>
+          <div class="med-name carved">${escapeHtml(med.name)}</div>
           <div class="med-meta">${tag}${streakChip}</div>
         </div>
         <div class="med-amount">
-          <div class="med-days">${hasDose ? `${info.daysLeft}<span> dias</span>` : '<span>sem dose</span>'}</div>
+          <div class="med-days carved">${hasDose ? `${info.daysLeft}<span> dias</span>` : '<span>sem dose</span>'}</div>
           <div class="med-stock">${fmtQty(med.stock)} un.</div>
         </div>
       </div>
@@ -523,7 +566,7 @@ function renderBuyPanel() {
 
   panel.hidden = false;
   panel.innerHTML = `
-    <h2 class="buy-title">Comprar${urgent.length > 1 ? ` (${urgent.length})` : ''}</h2>
+    <h2 class="buy-title carved">Comprar${urgent.length > 1 ? ` (${urgent.length})` : ''}</h2>
     <ul class="buy-list urgent">${urgent.map(line).join('')}</ul>
     ${soon.length ? `
       <p class="buy-sub">Aproveite a mesma ida:</p>
@@ -1213,6 +1256,10 @@ function bindEvents() {
   document.getElementById('refillBoxes').addEventListener('input', updateRefillPreview);
   document.getElementById('refillUnits').addEventListener('input', updateRefillPreview);
 
+  document.querySelectorAll('[data-theme-pick]').forEach(btn => {
+    btn.addEventListener('click', () => setTheme(btn.dataset.themePick));
+  });
+
   document.getElementById('btnSettings').addEventListener('click', openSettings);
   document.getElementById('btnSaveSettings').addEventListener('click', saveSettings);
 
@@ -1250,6 +1297,7 @@ function bindEvents() {
 
 function init() {
   load();
+  applyTheme();
   bindEvents();
 
   const missed = applyDailyConsumption();

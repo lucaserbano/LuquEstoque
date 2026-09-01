@@ -21,6 +21,7 @@
 
   /* --- Cores da logo --- */
   --crit: oklch(0.685 0.313 328.6);   /* magenta — cápsula superior */
+  --crit-2: oklch(0.685 0.313 328.6); /* status em texto miúdo */
   --warn: oklch(0.945 0.203 107.6);   /* amarelo — cápsula inferior */
   --ok: oklch(0.796 0.270 142.5);     /* verde   — cápsula inferior */
   --accent: oklch(0.802 0.143 216.9); /* ciano   — cápsula inferior */
@@ -41,7 +42,121 @@
   --fast: 140ms;
   --base: 200ms;
 
+  --on-accent: oklch(0.145 0 0); /* texto sobre o acento */
+
+  /* Entalhe: sem efeito no tema padrão, redefinido no tema pedra. */
+  --carve-shadow: transparent;
+  --carve-light: transparent;
+
   --alvo: 44px; /* alvo de toque mínimo */
+}
+
+/* ==========================================================================
+   Tema PEDRA — ardósia entalhada
+
+   Referência: capitais romanas inscricionais cortadas em V, do ofício de
+   entalhador de pedra. A cor vem de dois lugares reais: a própria ardósia, e
+   o mínio — o vermelho-alaranjado com que os romanos pintavam o interior das
+   letras entalhadas para que fossem lidas de longe.
+
+   A textura em img/ardosia.webp tem a luminância comprimida na faixa 22..68
+   por tools/gen-stone.py. Sem isso o contraste do texto dependeria de em que
+   parte da foto a letra caiu. O teto conhecido (#444) é contra o que os
+   contrastes abaixo foram calculados.
+   ========================================================================== */
+
+:root[data-theme="pedra"] {
+  --bg: oklch(0.255 0 0);
+
+  /* Véus ESCUROS: o card é um painel rebaixado na pedra, e o grão atravessa.
+     Véu claro foi tentado primeiro e reprovou no contraste — ele levanta a
+     luminância justamente sob o texto. Rebaixar é mais fiel e mais legível. */
+  --surface: rgb(0 0 0 / 0.34);
+  --surface-2: rgb(0 0 0 / 0.18);
+  --line: rgb(255 255 255 / 0.16);
+  --line-strong: rgb(255 255 255 / 0.28);
+
+  /* Pigmento de cal: branco levemente quente, não papel azulado. */
+  --ink: oklch(0.95 0.012 85);
+  --ink-2: oklch(0.80 0.009 85);
+  --ink-3: oklch(0.71 0.009 85);
+
+  /* Mínio e ocre pintam APENAS texto grande (o número de dias) e elementos de
+     interface, onde a norma pede 3:1. Um mínio saturado o bastante para ainda
+     ser mínio não alcança os 4.5:1 que texto pequeno exige sobre pedra
+     visível — isso foi medido, não estimado. Para o rótulo miúdo existe o
+     --crit-2, clareado até passar. */
+  --crit: oklch(0.68 0.17 42);
+  --crit-2: oklch(0.84 0.075 45);
+  --warn: oklch(0.76 0.10 80);
+  --ok: oklch(0.80 0.009 85);     /* pedra nua: o tranquilo não grita */
+  --accent: oklch(0.68 0.17 42);
+  --on-accent: oklch(0.17 0.02 42);
+
+  /* As duas arestas da incisão: a face de cima fica na sombra, a de baixo
+     apara a luz. É o que faz a letra parecer cortada e não impressa. */
+  --carve-shadow: rgb(0 0 0 / 0.85);
+  --carve-light: rgb(255 255 255 / 0.13);
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  src: url('fonts/cinzel-400.woff2') format('woff2');
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Cinzel';
+  src: url('fonts/cinzel-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* A pedra fica parada e o conteúdo desliza sobre ela: a página inteira é uma
+   lápide só. Pseudo-elemento fixo em vez de background-attachment: fixed,
+   que engasga no Safari do iOS. */
+:root[data-theme="pedra"] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg) url('img/ardosia.webp') center / cover no-repeat;
+}
+
+/* Cinzel só existe em caixa-alta, então entra onde o texto é inscrição:
+   marca, nomes, números e títulos. Rótulo, campo e histórico seguem em
+   Helvetica Neue, que é o que se lê rápido em texto corrido. */
+:root[data-theme="pedra"] .carved {
+  font-family: 'Cinzel', 'Helvetica Neue', Georgia, serif;
+  letter-spacing: 0.02em;
+  color: var(--ink);
+  text-shadow:
+    0 -1px 0 var(--carve-shadow),
+    0 1px 0 var(--carve-light);
+}
+
+/* Urgente: a inscrição pintada de mínio, como nas pedras romanas. O rótulo em
+   texto continua ao lado — cor sozinha nunca carrega o status. */
+/* Só o número, que é texto grande, recebe o pigmento. O nome da medicação
+   tem 16px e continuaria precisando de 4.5:1, então permanece em cal — o
+   status já é carregado pelo rótulo e pela tinta do card. */
+:root[data-theme="pedra"] .status-danger .med-days.carved { color: var(--crit); }
+:root[data-theme="pedra"] .status-warning .med-days.carved { color: var(--warn); }
+
+/* No tema pedra a cápsula colorida briga com a ardósia; a marca fica só na
+   palavra entalhada. */
+:root[data-theme="pedra"] .app-logo { display: none; }
+
+:root[data-theme="pedra"] .med-card {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+
+/* No tema padrão este preenchimento é um verde translúcido sobre superfície
+   opaca. Aqui --surface-2 é um véu, então o color-mix clarearia o fundo
+   exatamente sob o texto do botão. Mantém escuro e deixa a borda sinalizar. */
+:root[data-theme="pedra"] .btn-take.taken {
+  background: rgb(0 0 0 / 0.32);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -261,7 +376,7 @@ h1 {
   letter-spacing: 0.01em;
 }
 
-.tag-danger { color: var(--crit); }
+.tag-danger { color: var(--crit-2); }
 .tag-warning { color: var(--warn); }
 
 .chip {
@@ -390,7 +505,7 @@ button.primary {
   border: none;
   border-radius: var(--r-md);
   background: var(--accent);
-  color: oklch(0.145 0 0);
+  color: var(--on-accent);
   font-size: 0.95rem;
   font-weight: 700;
 }
@@ -464,7 +579,7 @@ button.danger-outline {
   border: none;
   border-radius: 50%;
   background: var(--accent);
-  color: oklch(0.145 0 0);
+  color: var(--on-accent);
   font-size: 30px;
   line-height: 1;
   display: flex;
@@ -663,6 +778,49 @@ input:focus { border-color: var(--accent); }
 }
 
 #shopModal .primary { margin-top: var(--s6); }
+
+/* --- Escolha de tema --- */
+
+.theme-choice {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  margin-bottom: var(--s2);
+}
+
+.theme-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+  min-height: var(--alvo);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+}
+
+.theme-option.is-active {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+
+.theme-swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--line-strong);
+  flex-shrink: 0;
+}
+
+/* Amostras fixas de propósito: cada uma mostra o tema que representa, não o
+   tema em uso. Um seletor que muda de cor junto não deixa comparar. */
+.swatch-neon { background: linear-gradient(135deg, #00d4fa, #f708f6); }
+.swatch-pedra { background: linear-gradient(135deg, #444, #22201e); }
 
 /* ==========================================================================
    Toast

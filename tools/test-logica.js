@@ -10,7 +10,8 @@ const APP = path.join(__dirname, '..', 'app.js');
 function makeElement() {
   const el = {
     value: '', textContent: '', innerHTML: '', hidden: false, dataset: {},
-    classList: { add() {}, remove() {}, contains: () => false },
+    classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    setAttribute() {}, removeAttribute() {}, getAttribute: () => null,
     style: {},
     addEventListener() {}, appendChild() {}, click() {},
     closest: () => null,
@@ -28,6 +29,13 @@ function makeContext(store) {
       return elements.get(id);
     },
     querySelectorAll: () => [],
+    querySelector: () => makeElement(),
+    documentElement: {
+      _attrs: {},
+      setAttribute(k, v) { this._attrs[k] = v; },
+      removeAttribute(k) { delete this._attrs[k]; },
+      getAttribute(k) { return k in this._attrs ? this._attrs[k] : null; }
+    },
     createElement: () => makeElement(),
     body: { classList: { add() {}, remove() {} }, appendChild() {}, removeChild() {} },
     addEventListener() {},

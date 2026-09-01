@@ -53,13 +53,20 @@ pelo dado ("4 dias"), não pelo tom.
 
 ## Design Principles
 
-1. **A cor vem da logo, não do gosto.** A paleta inteira é amostrada de
-   `Logo_LuquEstoque.png` — magenta, ciano, verde, amarelo. Nenhuma cor entra no
-   sistema sem estar na marca.
+1. **A cor vem de um artefato real, não do gosto.** São dois temas, cada um com
+   origem verificável. **Cápsula** (padrão): paleta amostrada de
+   `Logo_LuquEstoque.png` — magenta, ciano, verde, amarelo. **Pedra**: a própria
+   ardósia da textura, mais o mínio, o vermelho-alaranjado com que os romanos
+   pintavam o interior das letras entalhadas. Nenhuma cor entra por parecer
+   bonita.
 2. **O número é a interface.** O dado mais importante de cada card é quantos dias
    faltam. Tudo mais é suporte e deve pesar menos.
 3. **Status nunca é só cor.** Toda condição carrega rótulo em texto junto da cor,
-   porque cor sozinha falha para daltônicos e sob sol forte.
+   porque cor sozinha falha para daltônicos e sob sol forte. No tema pedra isso
+   vira restrição dura: um mínio saturado o bastante para ainda ser mínio não
+   alcança 4.5:1 sobre pedra visível. Ele pinta só o número grande e os
+   elementos de interface, onde a norma pede 3:1; o rótulo miúdo usa um tom
+   clareado. `tools/check-contraste.mjs` verifica os dois temas.
 4. **Não cobre o usuário.** Registrar um esquecimento não pode ser punitivo.
    Nenhuma tela repreende, nenhuma comemora.
 5. **Funciona degradado.** Sem rede, sem servidor de push, sem Chart.js: o
