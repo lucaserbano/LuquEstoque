@@ -4,7 +4,7 @@
 // aparece desativada. Depois de rodar o deploy em server/ (veja
 // server/README.md), preencha os dois campos e publique de novo.
 window.LUQUE_CONFIG = {
-  // URL do Worker, sem barra no fim. Ex: 'https://luquestoque-push.SEU-USUARIO.workers.dev'
+  // URL do Worker, sem barra no fim. Ex: 'https://luquestoque-push.luquestoque.workers.dev'
   pushEndpoint: '',
 
   // Chave VAPID publica gerada no deploy (string base64url).

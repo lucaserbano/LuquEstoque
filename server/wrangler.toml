@@ -14,9 +14,9 @@ ADMIN_CONTACT = "mailto:erbano.lho@gmail.com"
 
 [[kv_namespaces]]
 binding = "LUQUE_SUBS"
-# Preencha com o id devolvido por:
-#   npx wrangler kv namespace create LUQUE_SUBS
-id = "COLE_O_ID_AQUI"
+# Id devolvido por `npx wrangler kv namespace create LUQUE_SUBS`.
+# E um identificador, nao um segredo: pode ficar versionado.
+id = "234c112be822448d807d07f431a349a8"
 
 # VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e APP_SECRET entram como secrets,
 # nunca neste arquivo. Veja README.md.

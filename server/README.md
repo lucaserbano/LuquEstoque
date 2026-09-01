@@ -61,10 +61,44 @@ chaves já foram geradas — use as de lá e pule este passo.
 
 ### 4. Registrar os segredos
 
+> **O que vai no comando é o NOME do segredo, escrito exatamente como está
+> abaixo — nunca o valor.** O `wrangler` abre um prompt depois de cada linha; é
+> nele que você cola o valor. Digitar o valor direto no comando cria um segredo
+> com nome errado e deixa a chave gravada no histórico do terminal.
+
+Rode as três linhas, uma de cada vez, e cole o valor pedido quando o prompt
+aparecer:
+
 ```sh
-npx wrangler secret put VAPID_PUBLIC_KEY     # cole a chave pública
-npx wrangler secret put VAPID_PRIVATE_KEY    # cole a chave privada
-npx wrangler secret put APP_SECRET           # invente uma senha longa
+npx wrangler secret put VAPID_PUBLIC_KEY
+npx wrangler secret put VAPID_PRIVATE_KEY
+npx wrangler secret put APP_SECRET
+```
+
+| Nome | Valor a colar no prompt |
+|---|---|
+| `VAPID_PUBLIC_KEY` | campo `publicKey` de `.vapid.local.json` |
+| `VAPID_PRIVATE_KEY` | campo `privateKey` de `.vapid.local.json` |
+| `APP_SECRET` | uma senha nova, criada só para isto |
+
+**Nunca reaproveite uma senha sua aqui.** O `APP_SECRET` é enviado pelo app em
+toda requisição e fica visível no `config.js`, que é um arquivo público do site
+— qualquer pessoa que abra a página consegue lê-lo. Gere uma aleatória:
+
+```sh
+openssl rand -base64 24
+```
+
+Conferir o que ficou registrado (mostra só os nomes, nunca os valores):
+
+```sh
+npx wrangler secret list
+```
+
+Devem aparecer exatamente esses três nomes. Se aparecer qualquer outro, apague:
+
+```sh
+npx wrangler secret delete NOME_ERRADO
 ```
 
 `APP_SECRET` é opcional e também é o que libera a rota de teste `/run-now`.

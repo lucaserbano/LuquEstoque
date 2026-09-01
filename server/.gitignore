@@ -4,3 +4,4 @@ node_modules/
 # Chaves VAPID: a privada assina os pushes, nunca vai para o repositorio
 .vapid.local.json
 .dev.vars
+package-lock.json
