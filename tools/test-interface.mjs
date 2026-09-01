@@ -428,5 +428,21 @@ console.log('\nMinio so onde a norma permite');
     Number(accent.split(/\s+/)[0]) > 0.8, true);
 }
 
+console.log('\nVersao visivel e sincronizada');
+{
+  const app = fs.readFileSync(`${ROOT}/app.js`, 'utf8');
+  const sw = fs.readFileSync(`${ROOT}/sw.js`, 'utf8');
+
+  const versaoApp = app.match(/APP_VERSION = '([^']+)'/)[1];
+  const versaoSw = sw.match(/CACHE_NAME = 'luque-estoque-(v\d+)'/)[1];
+
+  // Se as duas divergirem, o numero mostrado no aparelho passa a mentir — e
+  // era justamente por nao ter como olhar a versao que ficou dificil saber se
+  // o telefone estava atualizado.
+  check('versao do app bate com a do cache', versaoApp, versaoSw);
+  check('a tela mostra a versao', html.includes('id="appVersion"'), true);
+  check('existe botao de buscar atualizacao', html.includes('id="btnUpdate"'), true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

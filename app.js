@@ -4,6 +4,11 @@
 // Armazenamento
 // ---------------------------------------------------------------------------
 
+// Sobe junto com o CACHE_NAME do sw.js; tools/test-interface.mjs reprova se
+// os dois saírem de sincronia. Fica visível em Preferências para dar como
+// saber, olhando o aparelho, se a versão que está rodando é a publicada.
+const APP_VERSION = 'v7';
+
 const KEY_MEDS = 'luque_meds_data';
 const KEY_SETTINGS = 'luque_settings';
 const KEY_LEGACY_CHECK = 'luque_lastCheck'; // formato antigo: timestamp em ms
@@ -973,8 +978,29 @@ function viewHistory(id) {
 function openSettings() {
   document.getElementById('setAlert').value = settings.alertDays;
   document.getElementById('setGroup').value = settings.groupDays;
+  document.getElementById('appVersion').textContent = APP_VERSION;
   renderPushArea();
   openModal('settingsModal');
+}
+
+/**
+ * Busca versao nova na hora. Existe porque o iOS costuma restaurar um app
+ * instalado em vez de recarrega-lo, e sem isso a unica saida era finalizar o
+ * app a forca — o que nao e obvio para ninguem.
+ */
+async function buscarAtualizacao() {
+  if (!('serviceWorker' in navigator)) {
+    location.reload();
+    return;
+  }
+  toast('Procurando atualização…');
+  try {
+    const reg = await navigator.serviceWorker.getRegistration();
+    if (reg) await reg.update();
+  } catch (e) {
+    // Sem rede: recarregar ainda e o melhor que da para fazer.
+  }
+  location.reload();
 }
 
 function saveSettings() {
@@ -1262,6 +1288,7 @@ function bindEvents() {
 
   document.getElementById('btnSettings').addEventListener('click', openSettings);
   document.getElementById('btnSaveSettings').addEventListener('click', saveSettings);
+  document.getElementById('btnUpdate').addEventListener('click', buscarAtualizacao);
 
   document.getElementById('btnExport').addEventListener('click', exportData);
   document.getElementById('btnImport').addEventListener('click', () => {
