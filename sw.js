@@ -1,4 +1,4 @@
-const CACHE_NAME = 'luque-estoque-v5';
+const CACHE_NAME = 'luque-estoque-v6';
 
 const APP_SHELL = [
   './',
