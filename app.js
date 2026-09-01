@@ -122,8 +122,13 @@ function normalizeMed(raw) {
 
   const box = Number(raw.unitsPerBox);
 
+  // O id vai cru para dentro de data-id no HTML dos cards. Um backup de origem
+  // desconhecida pode trazer id com aspas e escapar do atributo, entao aqui
+  // so passa o formato que a gente mesmo gera.
+  const safeId = typeof raw.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(raw.id);
+
   return {
-    id: typeof raw.id === 'string' && raw.id ? raw.id : uid(),
+    id: safeId ? raw.id : uid(),
     name,
     stock: Math.max(0, round2(stock)),
     dose: Math.max(0, round2(dose)),
@@ -135,10 +140,17 @@ function normalizeMed(raw) {
   };
 }
 
+function isDayStr(value) {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+
 function normalizeSettings(raw) {
   const s = { ...DEFAULT_SETTINGS, ...(raw && typeof raw === 'object' ? raw : {}) };
   s.alertDays = Math.min(60, Math.max(1, Number(s.alertDays) || 5));
   s.groupDays = Math.min(120, Math.max(s.alertDays, Number(s.groupDays) || 10));
+  // Sem isso, um valor fora do formato faz dayNumber devolver NaN e o desconto
+  // diario zerar todos os estoques de uma vez, em silencio.
+  if (!isDayStr(s.lastConsumedDay)) s.lastConsumedDay = null;
   if (!s.deviceId) s.deviceId = uid();
   return s;
 }
@@ -164,14 +176,21 @@ function load() {
     // Migração do formato antigo: luque_lastCheck era um timestamp em ms.
     const legacy = localStorage.getItem(KEY_LEGACY_CHECK);
     const ts = legacy ? parseInt(legacy, 10) : NaN;
-    settings.lastConsumedDay = Number.isFinite(ts) ? dayStr(new Date(ts)) : dayStr();
+    const migrated = Number.isFinite(ts) ? dayStr(new Date(ts)) : null;
+    settings.lastConsumedDay = isDayStr(migrated) ? migrated : dayStr();
   }
+}
+
+/** Chave de ordenação finita: Infinity - Infinity daria NaN e embaralharia a lista. */
+function urgencyKey(med) {
+  const d = daysLeftOf(med);
+  return Number.isFinite(d) ? d : Number.MAX_SAFE_INTEGER;
 }
 
 function save() {
   // Ordena por urgência real (dias restantes), não pela quantidade absoluta:
   // 30 comprimidos a 3/dia acabam antes de 20 comprimidos a 1/dia.
-  meds.sort((a, b) => daysLeftOf(a) - daysLeftOf(b));
+  meds.sort((a, b) => urgencyKey(a) - urgencyKey(b));
   localStorage.setItem(KEY_MEDS, JSON.stringify(meds));
   localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
   render();
@@ -234,9 +253,11 @@ function applyDailyConsumption() {
   const today = dayStr();
   const missed = daysBetween(settings.lastConsumedDay, today);
 
-  if (missed <= 0) {
-    // Relógio do aparelho voltou no tempo; realinha sem descontar nada.
-    if (missed < 0) settings.lastConsumedDay = today;
+  // Negado de proposito: pega tambem NaN, que passaria por `missed <= 0` e por
+  // `missed < 0` e acabaria zerando todo o estoque.
+  if (!(missed > 0)) {
+    // Relogio do aparelho voltou no tempo, ou a ancora veio corrompida.
+    if (!(missed === 0)) settings.lastConsumedDay = today;
     return 0;
   }
 
@@ -542,17 +563,32 @@ function icsEscape(text) {
     .replace(/\n/g, '\\n');
 }
 
-/** O padrão exige linhas de no máximo 75 octetos; as seguintes começam com espaço. */
+/**
+ * O padrão exige linhas de no máximo 75 OCTETOS, e as seguintes começam com
+ * espaço. Contar caracteres não serve: "Lítio" ocupa 6 octetos em 5 caracteres,
+ * e um corte no meio de um par substituto quebraria o arquivo.
+ */
 function icsFold(line) {
-  if (line.length <= 75) return line;
-  const parts = [line.slice(0, 75)];
-  let rest = line.slice(75);
-  while (rest.length > 74) {
-    parts.push(' ' + rest.slice(0, 74));
-    rest = rest.slice(74);
+  const encoder = new TextEncoder();
+  if (encoder.encode(line).length <= 75) return line;
+
+  const parts = [];
+  let current = '';
+  let limit = 75;
+
+  for (const ch of line) { // itera por code point, nunca parte um emoji ao meio
+    const size = encoder.encode(ch).length;
+    if (encoder.encode(current).length + size > limit) {
+      parts.push(current);
+      current = ch;
+      limit = 74; // as continuações gastam um octeto com o espaço inicial
+    } else {
+      current += ch;
+    }
   }
-  if (rest) parts.push(' ' + rest);
-  return parts.join('\r\n');
+  if (current) parts.push(current);
+
+  return parts[0] + parts.slice(1).map(p => '\r\n ' + p).join('');
 }
 
 function buildIcs(summary, description, ymd) {
@@ -1118,11 +1154,14 @@ function bindEvents() {
   });
 
   // Voltar ao app depois de horas abertas precisa reprocessar a virada do dia.
+  // Só grava quando algo mudou: salvar a cada troca de app reordenaria os cards
+  // debaixo do dedo do usuário e recriaria o gráfico à toa.
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const missed = applyDailyConsumption();
+    if (missed <= 0) return;
     save();
-    if (missed > 0) toast(`Estoque atualizado: ${missed} dia(s) de consumo.`);
+    toast(`Estoque atualizado: ${missed} dia(s) de consumo.`);
   });
 }
 

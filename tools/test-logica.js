@@ -50,6 +50,7 @@ function makeContext(store) {
     URL: { createObjectURL: () => 'blob:x', revokeObjectURL() {} },
     confirm: () => true,
     atob: s => Buffer.from(s, 'base64').toString('binary'),
+    TextEncoder,
     fetch: async () => ({}),
     Chart: undefined,
     Notification: undefined,
@@ -286,6 +287,74 @@ console.log('\nFormatação de quantidade');
   check('inteiro sem decimal', ctx.fmtQty(12), '12');
   check('meia dose com vírgula', ctx.fmtQty(1.5), '1,5');
   check('zero', ctx.fmtQty(0), '0');
+}
+
+// -- Achados da revisao de codigo ------------------------------------------
+console.log('\nRevisao: id malicioso vindo de backup');
+{
+  const ctx = makeContext({});
+  const mau = ctx.normalizeMed({ id: 'x" onmouseover="alert(1)', name: 'X', stock: 1, dose: 1 });
+  check('id com aspas e descartado', mau.id.includes('"'), false);
+  check('id valido e preservado', ctx.normalizeMed({ id: 'abc-123_XY', name: 'X', stock: 1, dose: 1 }).id, 'abc-123_XY');
+  check('id vazio ganha um novo', typeof ctx.normalizeMed({ id: '', name: 'X', stock: 1, dose: 1 }).id, 'string');
+}
+
+console.log('\nRevisao: ancora corrompida nao pode zerar o estoque');
+{
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'X', stock: 30, dose: 2, history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: '2026-09-01T00:00:00.000Z', alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  const guardado = JSON.parse(store.luque_meds_data)[0];
+  check('estoque intacto', guardado.stock, 30);
+  check('nao virou null', guardado.stock === null, false);
+  check('ancora saneada', JSON.parse(store.luque_settings).lastConsumedDay, ctx.dayStr());
+}
+{
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'X', stock: 30, dose: 2, history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: 'lixo', alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  makeContext(store);
+  check('lixo na ancora tambem nao zera', JSON.parse(store.luque_meds_data)[0].stock, 30);
+}
+
+console.log('\nRevisao: ordenacao com duas medicacoes sem dose');
+{
+  const store = {
+    luque_meds_data: JSON.stringify([
+      { id: 'semdose1', name: 'A', stock: 5, dose: 0, history: [] },
+      { id: 'urgente', name: 'B', stock: 2, dose: 2, history: [] },
+      { id: 'semdose2', name: 'C', stock: 5, dose: 0, history: [] }
+    ]),
+    luque_settings: JSON.stringify({ lastConsumedDay: null, alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  makeContext(store);
+  const ordem = JSON.parse(store.luque_meds_data).map(m => m.id);
+  check('quem tem dose vem primeiro, sem NaN embaralhando', ordem[0], 'urgente');
+  check('as duas sem dose ficam no fim', ordem.slice(1).sort(), ['semdose1', 'semdose2']);
+}
+
+console.log('\nRevisao: dobra do .ics conta octetos');
+{
+  const ctx = makeContext({});
+  const nome = 'Ácido Acetilsalicílico Tamponado Efervescente Revestido Ação Prolongada 500mg';
+  const ics = ctx.buildIcs(`Comprar ${nome}`, `Descrição com acentuação ${nome}`, '2026-09-10');
+  const linhas = ics.split('\r\n');
+  check('toda linha cabe em 75 octetos',
+    linhas.every(l => Buffer.byteLength(l, 'utf8') <= 75), true);
+  check('continuacoes comecam com espaco',
+    linhas.filter(l => Buffer.byteLength(l, 'utf8') > 70 && !l.includes(':')).every(l => l.startsWith(' ')), true);
+  const remontado = linhas.map(l => l.startsWith(' ') ? l.slice(1) : '\n' + l).join('');
+  check('desdobrar recupera o nome inteiro', remontado.includes(nome), true);
+}
+{
+  const ctx = makeContext({});
+  const ics = ctx.buildIcs('Comprar 💊💊💊 Remédio com emoji bem longo para forçar a dobra da linha', 'x', '2026-09-10');
+  check('emoji nao e partido ao meio', ics.includes('\ufffd'), false);
+  check('linhas dentro do limite com emoji',
+    ics.split('\r\n').every(l => Buffer.byteLength(l, 'utf8') <= 75), true);
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

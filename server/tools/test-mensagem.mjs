@@ -124,5 +124,27 @@ console.log('\nFuso');
   check('dia no formato YYYY-MM-DD', /^\d{4}-\d{2}-\d{2}$/.test(mod.todayInSaoPaulo()), true);
 }
 
+console.log('\nRevisao: limite de 4096 octetos do Web Push');
+{
+  // 50 medicacoes com nome de 80 caracteres, todas urgentes: o pior caso que
+  // sanitizeMeds deixa passar.
+  const meds = Array.from({ length: 50 }, (_, i) => ({
+    name: ('Medicacao ' + i + ' ').padEnd(80, 'x'),
+    stock: 2, dose: 2
+  }));
+  const msg = mod.buildMessage({ ...base, meds }, '2026-09-01');
+  const bytes = Buffer.byteLength(JSON.stringify(msg), 'utf8');
+  check('payload cabe em 4096 octetos', bytes <= 4096, true);
+  check('avisa que truncou', msg.body.endsWith('…'), true);
+  check('titulo continua util', msg.title, '50 medicações acabando');
+}
+{
+  const meds = [{ name: 'Remédio com acentuação ' + 'á'.repeat(2000), stock: 2, dose: 2 }];
+  const msg = mod.buildMessage({ ...base, meds }, '2026-09-01');
+  check('acentos nao estouram o limite',
+    Buffer.byteLength(JSON.stringify(msg), 'utf8') <= 4096, true);
+  check('nao partiu caractere multibyte', msg.title.includes('\ufffd'), false);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

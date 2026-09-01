@@ -160,7 +160,22 @@ function buildMessage(record, today) {
     body += ` Aproveite a ida e leve: ${soon.map(describe).join(', ')}.`;
   }
 
-  return { title, body, tag: 'estoque-baixo' };
+  // Web Push corta em 4096 octetos e o servico responde 413. Com 50 medicacoes
+  // de nome longo da para passar disso, entao truncamos antes de tentar.
+  return { title: clamp(title, 120), body: clamp(body, 1200), tag: 'estoque-baixo' };
+}
+
+/** Corta por octetos, sem partir caractere multibyte. */
+function clamp(text, maxBytes) {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= maxBytes) return text;
+
+  let out = '';
+  for (const ch of text) {
+    if (encoder.encode(out + ch).length > maxBytes - 1) break;
+    out += ch;
+  }
+  return out + '…';
 }
 
 // ---------------------------------------------------------------------------

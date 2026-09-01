@@ -11,6 +11,10 @@ window.LUQUE_CONFIG = {
   vapidPublicKey: '',
 
   // Opcional. Precisa bater com o APP_SECRET registrado no Worker.
-  // Sem ele, qualquer um que descubra a URL do Worker pode gravar dados nele.
+  //
+  // Atencao ao que isso NAO e: este arquivo e servido publicamente, entao
+  // qualquer pessoa que abra o site consegue ler o segredo. Ele barra varredura
+  // automatica e quem so descobriu a URL do Worker, nao alguem determinado que
+  // visitou a pagina. Serve tambem para liberar a rota /run-now.
   appSecret: ''
 };

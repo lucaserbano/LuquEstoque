@@ -67,9 +67,13 @@ npx wrangler secret put VAPID_PRIVATE_KEY    # cole a chave privada
 npx wrangler secret put APP_SECRET           # invente uma senha longa
 ```
 
-`APP_SECRET` é opcional, mas recomendado: sem ele qualquer pessoa que descubra
-a URL do Worker pode gravar dados nele. Ele também é exigido pela rota de teste
-`/run-now`.
+`APP_SECRET` é opcional e também é o que libera a rota de teste `/run-now`.
+
+Seja realista sobre o que ele protege: o app precisa mandar esse segredo em toda
+requisição, e o `config.js` que o carrega é um arquivo público do site. Quem
+abrir o devtools na página lê o segredo. Ele barra varredura automática e quem
+só descobriu a URL do Worker — não alguém determinado que visitou o site. Como o
+Worker guarda nome de medicação, vale saber onde está o limite.
 
 ### 5. Publicar
 
