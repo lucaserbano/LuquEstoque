@@ -16,7 +16,7 @@ const source = fs.readFileSync(path.join(dir, '..', 'src', 'worker.js'), 'utf8')
 const testable = source.replace(/^import .*$/m, '');
 const mod = await import(
   'data:text/javascript;base64,' + Buffer.from(testable + `
-export { buildMessage, project, todayInSaoPaulo, sanitizeMeds, validSubscription };
+export { buildMessage, project, todayInSaoPaulo, sanitizeMeds, validSubscription, authorized };
 `).toString('base64')
 );
 
@@ -144,6 +144,26 @@ console.log('\nRevisao: limite de 4096 octetos do Web Push');
   check('acentos nao estouram o limite',
     Buffer.byteLength(JSON.stringify(msg), 'utf8') <= 4096, true);
   check('nao partiu caractere multibyte', msg.title.includes('\ufffd'), false);
+}
+
+console.log('\nSegredo protege so a rota de administracao');
+{
+  const env = { APP_SECRET: 'certo' };
+  const req = valor => ({ headers: { get: n => (n === 'X-App-Secret' ? valor : null) } });
+  check('header correto autoriza', mod.authorized(req('certo'), env), true);
+  check('header errado nao autoriza', mod.authorized(req('errado'), env), false);
+  check('sem header nao autoriza', mod.authorized(req(null), env), false);
+
+  // A regressao que este teste trava: authorized() devolvia true quando
+  // APP_SECRET nao estava definido, o que abriria /run-now num Worker sem
+  // segredo configurado.
+  check('sem APP_SECRET no ambiente, ninguem passa',
+    mod.authorized(req('qualquer'), {}), false);
+
+  const worker = fs.readFileSync(path.join(dir, '..', 'src', 'worker.js'), 'utf8');
+  const rota = worker.slice(worker.indexOf("pathname === '/subscribe'"));
+  check('/subscribe vem antes de qualquer checagem de segredo',
+    rota.indexOf('authorized(') > rota.indexOf("'/run-now'"), true);
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);

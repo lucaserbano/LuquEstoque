@@ -952,13 +952,6 @@ function pushConfig() {
   return (cfg.pushEndpoint && cfg.vapidPublicKey) ? cfg : null;
 }
 
-function pushHeaders() {
-  const cfg = window.LUQUE_CONFIG || {};
-  const headers = { 'Content-Type': 'application/json' };
-  if (cfg.appSecret) headers['X-App-Secret'] = cfg.appSecret;
-  return headers;
-}
-
 function pushSupported() {
   return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 }
@@ -1053,7 +1046,7 @@ async function disablePush() {
       if (cfg) {
         await fetch(`${cfg.pushEndpoint}/unsubscribe`, {
           method: 'POST',
-          headers: pushHeaders(),
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ deviceId: settings.deviceId })
         }).catch(() => {});
       }
@@ -1085,7 +1078,7 @@ async function syncPush(existingSubscription) {
 
     await fetch(`${cfg.pushEndpoint}/subscribe`, {
       method: 'POST',
-      headers: pushHeaders(),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         deviceId: settings.deviceId,
         subscription,

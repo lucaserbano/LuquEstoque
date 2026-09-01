@@ -1,4 +1,4 @@
-import { ApplicationServerKeys, generatePushHTTPRequest } from 'webpush-webcrypto';
+import { buildPushRequest, importVapidKeys } from './webpush.js';
 
 // ---------------------------------------------------------------------------
 // Utilidades de data (mesma convenção do app: dia local em YYYY-MM-DD)
@@ -42,9 +42,13 @@ function json(body, env, status = 200) {
   });
 }
 
-/** Se APP_SECRET estiver definido, exige o header. Sem ele, o endpoint é aberto. */
+/**
+ * Chave de administracao da rota /run-now. Ela NUNCA e enviada ao navegador:
+ * gatear /subscribe com o mesmo segredo obrigaria a publica-lo no config.js,
+ * que e um arquivo publico do site, e ai qualquer visitante poderia disparar
+ * a verificacao diaria e encher o celular de notificacao.
+ */
 function authorized(request, env) {
-  if (!env.APP_SECRET) return true;
   return request.headers.get('X-App-Secret') === env.APP_SECRET;
 }
 
@@ -182,12 +186,12 @@ function clamp(text, maxBytes) {
 // Envio
 // ---------------------------------------------------------------------------
 
-async function sendPush(keys, record, message, env) {
-  const { headers, body, endpoint } = await generatePushHTTPRequest({
-    applicationServerKeys: keys,
+async function sendPush(vapid, record, message, env) {
+  const { headers, body, endpoint } = await buildPushRequest({
+    vapid,
+    subscription: record.subscription,
     payload: JSON.stringify(message),
-    target: record.subscription,
-    adminContact: env.ADMIN_CONTACT || 'mailto:admin@example.com',
+    contact: env.ADMIN_CONTACT || 'mailto:admin@example.com',
     ttl: 12 * 3600,
     urgency: 'normal'
   });
@@ -197,7 +201,7 @@ async function sendPush(keys, record, message, env) {
 
 async function runDailyCheck(env) {
   const today = todayInSaoPaulo();
-  const keys = await ApplicationServerKeys.fromJSON({
+  const vapid = await importVapidKeys({
     publicKey: env.VAPID_PUBLIC_KEY,
     privateKey: env.VAPID_PRIVATE_KEY
   });
@@ -221,7 +225,7 @@ async function runDailyCheck(env) {
       }
 
       try {
-        const res = await sendPush(keys, record, message, env);
+        const res = await sendPush(vapid, record, message, env);
 
         if (res.status === 404 || res.status === 410) {
           // Inscrição morta (app desinstalado, permissão revogada).
@@ -262,17 +266,21 @@ export default {
       return json({ error: 'método não suportado' }, env, 405);
     }
 
-    if (!authorized(request, env)) {
-      return json({ error: 'não autorizado' }, env, 401);
-    }
-
+    // Estas duas nao exigem segredo. O que as protege e a validacao estrita do
+    // corpo, o ALLOWED_ORIGIN fixo e o teto de 50 medicacoes por registro. O
+    // pior caso e alguem gravar registro inutil no KV: nenhum push chega ao
+    // aparelho de ninguem, porque push exige inscricao valida do proprio
+    // aparelho.
     if (pathname === '/subscribe') return handleSubscribe(request, env);
     if (pathname === '/unsubscribe') return handleUnsubscribe(request, env);
 
-    // Disparo manual, útil para testar sem esperar o cron do dia seguinte.
+    // Disparo manual, util para testar sem esperar o cron do dia seguinte.
     if (pathname === '/run-now') {
       if (!env.APP_SECRET) {
         return json({ error: 'defina APP_SECRET para usar /run-now' }, env, 403);
+      }
+      if (!authorized(request, env)) {
+        return json({ error: 'não autorizado' }, env, 401);
       }
       return json(await runDailyCheck(env), env);
     }

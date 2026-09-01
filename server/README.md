@@ -81,9 +81,9 @@ npx wrangler secret put APP_SECRET
 | `VAPID_PRIVATE_KEY` | campo `privateKey` de `.vapid.local.json` |
 | `APP_SECRET` | uma senha nova, criada só para isto |
 
-**Nunca reaproveite uma senha sua aqui.** O `APP_SECRET` é enviado pelo app em
-toda requisição e fica visível no `config.js`, que é um arquivo público do site
-— qualquer pessoa que abra a página consegue lê-lo. Gere uma aleatória:
+O `APP_SECRET` é uma **chave de administração**: ele libera a rota `/run-now` e
+nunca sai da sua máquina e do Worker. O app não o envia, e ele não aparece no
+`config.js`. Ainda assim, não reaproveite uma senha sua — gere uma aleatória:
 
 ```sh
 openssl rand -base64 24
@@ -101,13 +101,19 @@ Devem aparecer exatamente esses três nomes. Se aparecer qualquer outro, apague:
 npx wrangler secret delete NOME_ERRADO
 ```
 
-`APP_SECRET` é opcional e também é o que libera a rota de teste `/run-now`.
+### O que exige segredo, e o que não exige
 
-Seja realista sobre o que ele protege: o app precisa mandar esse segredo em toda
-requisição, e o `config.js` que o carrega é um arquivo público do site. Quem
-abrir o devtools na página lê o segredo. Ele barra varredura automática e quem
-só descobriu a URL do Worker — não alguém determinado que visitou o site. Como o
-Worker guarda nome de medicação, vale saber onde está o limite.
+`/subscribe` e `/unsubscribe` **não** exigem segredo, de propósito. Se
+exigissem, o app teria que carregar o segredo no `config.js` — arquivo público
+— e aí qualquer visitante poderia chamar `/run-now` e encher o seu celular de
+notificação. O que protege essas duas rotas é a validação estrita do corpo, o
+`ALLOWED_ORIGIN` fixo no seu domínio e o teto de 50 medicações por registro.
+
+O pior caso é alguém gravar registros inúteis no seu KV. Nenhum push chega ao
+aparelho de ninguém por causa disso: um push só é entregue a quem tem uma
+inscrição válida, criada pelo próprio aparelho.
+
+`/run-now` exige o `APP_SECRET`, que só existe no Worker e na sua máquina.
 
 ### 5. Publicar
 
@@ -124,10 +130,11 @@ Edite o `config.js` **na raiz do projeto**:
 ```js
 window.LUQUE_CONFIG = {
   pushEndpoint: 'https://luquestoque-push.SEU-USUARIO.workers.dev',
-  vapidPublicKey: 'a chave pública do passo 3',
-  appSecret: 'o mesmo APP_SECRET do passo 4'
+  vapidPublicKey: 'a chave pública do passo 3'
 };
 ```
+
+Nada de segredo aqui: o arquivo é público.
 
 Publique o site, reinstale o app na tela de início e ative os avisos em
 **Preferências**.
@@ -171,6 +178,21 @@ Para apagar tudo: desative os avisos no app (isso remove o registro) ou
 npx wrangler kv key list --binding LUQUE_SUBS
 npx wrangler kv key delete --binding LUQUE_SUBS "sub:SEU_DEVICE_ID"
 ```
+
+## Sobre a criptografia
+
+O Worker **não tem dependência de runtime**: a criptografia do Web Push é
+implementada em `src/webpush.js`, com WebCrypto puro.
+
+Foi preciso escrever à mão. As duas bibliotecas que rodam em Cloudflare Worker
+(`webpush-webcrypto` e `@block65/webcrypto-web-push`) implementam apenas o
+`aesgcm` de um rascunho antigo, que ficou de fora do padrão. O serviço de push
+da Apple — o que atende Safari e iPhone — só entende `aes128gcm`, do RFC 8291.
+Usar aquelas bibliotecas faria todo push para iPhone falhar.
+
+A implementação é verificada contra o vetor de teste oficial da seção 5 do
+RFC 8291: `npm test` confere que o corpo cifrado sai **byte a byte** igual ao
+publicado no RFC, e que o JWT do VAPID (RFC 8292) é assinado e validado.
 
 ## Rotas
 

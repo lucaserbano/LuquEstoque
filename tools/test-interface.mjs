@@ -234,5 +234,15 @@ console.log('\nRedesign: hierarquia e anti-padroes');
   check('tem indicador de foco', css.includes(':focus-visible'), true);
 }
 
+console.log('\nconfig.js nao pode carregar segredo');
+{
+  const cfg = fs.readFileSync(`${ROOT}/config.js`, 'utf8');
+  check('sem campo appSecret', /appSecret/i.test(cfg), false);
+  check('sem X-App-Secret no cliente',
+    fs.readFileSync(`${ROOT}/app.js`, 'utf8').includes('X-App-Secret'), false);
+  check('endpoint preenchido', /pushEndpoint:\s*'https:\/\//.test(cfg), true);
+  check('chave publica preenchida', /vapidPublicKey:\s*'B[\w-]{20,}'/.test(cfg), true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);
