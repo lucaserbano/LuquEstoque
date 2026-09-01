@@ -66,37 +66,46 @@
    ========================================================================== */
 
 :root[data-theme="pedra"] {
-  --bg: oklch(0.255 0 0);
+  --bg: oklch(0.175 0 0);
 
   /* Véus ESCUROS: o card é um painel rebaixado na pedra, e o grão atravessa.
      Véu claro foi tentado primeiro e reprovou no contraste — ele levanta a
      luminância justamente sob o texto. Rebaixar é mais fiel e mais legível. */
   --surface: rgb(0 0 0 / 0.34);
   --surface-2: rgb(0 0 0 / 0.18);
-  --line: rgb(255 255 255 / 0.16);
-  --line-strong: rgb(255 255 255 / 0.28);
+  /* Linhas discretas: borda marcada recorta o card e quebra a ilusão de que a
+     página é um bloco só de pedra. */
+  --line: rgb(255 255 255 / 0.10);
+  --line-strong: rgb(255 255 255 / 0.20);
 
   /* Pigmento de cal: branco levemente quente, não papel azulado. */
   --ink: oklch(0.95 0.012 85);
   --ink-2: oklch(0.80 0.009 85);
   --ink-3: oklch(0.71 0.009 85);
 
-  /* Mínio e ocre pintam APENAS texto grande (o número de dias) e elementos de
-     interface, onde a norma pede 3:1. Um mínio saturado o bastante para ainda
-     ser mínio não alcança os 4.5:1 que texto pequeno exige sobre pedra
-     visível — isso foi medido, não estimado. Para o rótulo miúdo existe o
-     --crit-2, clareado até passar. */
+  /* O mínio pinta INSCRIÇÃO, não placa. Na primeira versão ele era também o
+     acento, e o app inteiro virou laranja: botão, barra de progresso, FAB. Numa
+     pedra romana o pigmento vai dentro da letra entalhada e em mais nada — é
+     por isso que ele significa alguma coisa. Aqui ele fica reservado ao que
+     está acabando.
+
+     E pinta apenas texto GRANDE e elementos de interface, onde a norma pede
+     3:1: um mínio saturado o bastante para ainda ser mínio não alcança os
+     4.5:1 que texto pequeno exige sobre pedra visível. Medido, não estimado.
+     Para o rótulo miúdo existe o --crit-2, clareado até passar. */
   --crit: oklch(0.68 0.17 42);
   --crit-2: oklch(0.84 0.075 45);
   --warn: oklch(0.76 0.10 80);
   --ok: oklch(0.80 0.009 85);     /* pedra nua: o tranquilo não grita */
-  --accent: oklch(0.68 0.17 42);
-  --on-accent: oklch(0.17 0.02 42);
+
+  /* Acento em calcário polido, não em pigmento. Ação é estrutura, não urgência. */
+  --accent: oklch(0.87 0.022 80);
+  --on-accent: oklch(0.20 0.012 60);
 
   /* As duas arestas da incisão: a face de cima fica na sombra, a de baixo
      apara a luz. É o que faz a letra parecer cortada e não impressa. */
-  --carve-shadow: rgb(0 0 0 / 0.85);
-  --carve-light: rgb(255 255 255 / 0.13);
+  --carve-shadow: rgb(0 0 0 / 0.9);
+  --carve-light: rgb(255 255 255 / 0.16);
 }
 
 @font-face {
@@ -132,7 +141,16 @@
   letter-spacing: 0.02em;
   color: var(--ink);
   text-shadow:
-    0 -1px 0 var(--carve-shadow),
+    0 -1px 1px var(--carve-shadow),
+    0 1px 0 var(--carve-light);
+}
+
+/* A profundidade acompanha o corpo da letra: uma incisão grande projeta uma
+   sombra maior. Com 1px em tudo, o entalhe sumia na tela do telefone. */
+:root[data-theme="pedra"] h1.carved,
+:root[data-theme="pedra"] .med-days.carved {
+  text-shadow:
+    0 -2px 2px var(--carve-shadow),
     0 1px 0 var(--carve-light);
 }
 
@@ -157,6 +175,24 @@
    exatamente sob o texto do botão. Mantém escuro e deixa a borda sinalizar. */
 :root[data-theme="pedra"] .btn-take.taken {
   background: rgb(0 0 0 / 0.32);
+}
+
+/* Na pedra o painel de compras não é uma placa pintada: é a mesma pedra, com
+   um fio de mínio na borda. O tingimento de 8% que serve no tema padrão aqui
+   deixava o bloco inteiro laranja. */
+:root[data-theme="pedra"] .buy-panel {
+  background: var(--surface);
+  border-color: color-mix(in oklch, var(--crit) 45%, transparent);
+}
+
+:root[data-theme="pedra"] .med-card.status-danger {
+  background: var(--surface);
+  border-color: color-mix(in oklch, var(--crit) 38%, transparent);
+}
+
+:root[data-theme="pedra"] .med-card.status-warning {
+  background: var(--surface);
+  border-color: color-mix(in oklch, var(--warn) 26%, transparent);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -261,7 +297,7 @@ h1 {
   font-weight: 700;
 }
 
-.buy-list.urgent .days { color: var(--crit); }
+.buy-list.urgent .days { color: var(--crit-2); }
 .buy-list.soon .days { color: var(--warn); }
 
 .buy-sub {
@@ -519,7 +555,7 @@ button.danger-outline {
   border: 1px solid color-mix(in oklch, var(--crit) 55%, var(--line));
   border-radius: var(--r-md);
   background: transparent;
-  color: var(--crit);
+  color: var(--crit-2);
   font-size: 0.9rem;
   font-weight: 600;
 }
@@ -726,7 +762,7 @@ input:focus { border-color: var(--accent); }
 }
 
 .hist-change.up { color: var(--ok); }
-.hist-change.down { color: var(--crit); }
+.hist-change.down { color: var(--crit-2); }
 .hist-change.flat { color: var(--ink-2); }
 
 /* ==========================================================================
@@ -740,7 +776,7 @@ input:focus { border-color: var(--accent); }
   letter-spacing: 0.01em;
 }
 
-.shop-heading.urgent { color: var(--crit); }
+.shop-heading.urgent { color: var(--crit-2); }
 .shop-heading.soon { color: var(--warn); }
 
 .shop-list { margin: 0; padding: 0; list-style: none; }

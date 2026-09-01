@@ -401,5 +401,32 @@ console.log('\nTema: entalhe e ativos');
   check('licenca da fonte versionada', fs.existsSync(`${ROOT}/fonts/OFL.txt`), true);
 }
 
+console.log('\nMinio so onde a norma permite');
+{
+  const css = fs.readFileSync(`${ROOT}/styles.css`, 'utf8');
+
+  // --crit passa em 3:1, nao em 4.5:1. Entao ele so pode pintar texto grande,
+  // borda e tinta de fundo. Qualquer `color: var(--crit)` fora do numero de
+  // dias e um texto que ficou abaixo do minimo — foi o que aconteceu com o
+  // "4d" do painel de compras.
+  const pintaTexto = [...css.matchAll(/([^{}]+)\{([^}]*color:\s*var\(--crit\)[^}]*)\}/g)]
+    .map(m => m[1].trim().split('\n').pop().trim())
+    .filter(sel => !/border-color/.test(sel));
+
+  const permitido = sel => /med-days/.test(sel);
+  check('nenhum texto miudo pintado com --crit',
+    pintaTexto.filter(sel => !permitido(sel)), []);
+  check('o numero de dias usa --crit', pintaTexto.some(permitido), true);
+
+  // O acento nao pode voltar a ser o minio: foi isso que deixou o app laranja.
+  const blocoPedra = css.slice(css.indexOf(':root[data-theme="pedra"] {'));
+  const corpo = blocoPedra.slice(0, blocoPedra.indexOf('\n}'));
+  const crit = corpo.match(/--crit:\s*oklch\(([^)]+)\)/)[1];
+  const accent = corpo.match(/--accent:\s*oklch\(([^)]+)\)/)[1];
+  check('acento e distinto do minio', accent !== crit, true);
+  check('acento e calcario claro, nao pigmento',
+    Number(accent.split(/\s+/)[0]) > 0.8, true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

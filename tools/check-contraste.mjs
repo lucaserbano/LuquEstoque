@@ -41,7 +41,7 @@ function token(bloco, nome) {
 
 // Teto da textura, lido do proprio gerador para os dois nao saírem de sincronia.
 const gen = fs.readFileSync(`${ROOT}/tools/gen-stone.py`, 'utf8');
-const TETO = +gen.match(/PISO,\s*TETO\s*=\s*\d+,\s*(\d+)/)[1];
+const TETO = +gen.match(/^TETO = (\d+)/m)[1];
 
 let mau = 0, total = 0;
 const linha = (nome, fg, bg, min) => {
