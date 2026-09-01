@@ -244,5 +244,63 @@ console.log('\nconfig.js nao pode carregar segredo');
   check('chave publica preenchida', /vapidPublicKey:\s*'B[\w-]{20,}'/.test(cfg), true);
 }
 
+console.log('\nDesfazer pelo botao, na tela');
+{
+  const dom3 = new JSDOM(html, { url: 'https://exemplo.test/', runScripts: 'outside-only' });
+  const w3 = dom3.window;
+  w3.localStorage.setItem('luque_meds_data', JSON.stringify([
+    { id: 'x', name: 'Litio', stock: 30, dose: 2, streak: 4, bestStreak: 6, lastTakenDay: diasAtras(1), history: [] }
+  ]));
+  w3.localStorage.setItem('luque_settings', JSON.stringify({
+    lastConsumedDay: diasAtras(0), alertDays: 5, groupDays: 10, deviceId: 'dev'
+  }));
+  w3.LUQUE_CONFIG = { pushEndpoint: '', vapidPublicKey: '' };
+  w3.eval(fs.readFileSync(`${ROOT}/app.js`, 'utf8'));
+  const d3 = w3.document;
+  const botao = () => d3.querySelector('[data-act="take"]');
+
+  check('comeca como "Tomei hoje"', botao().textContent.trim(), 'Tomei hoje');
+  check('aria-pressed comeca false', botao().getAttribute('aria-pressed'), 'false');
+
+  botao().click();
+  check('vira "Tomado hoje · desfazer"', botao().textContent.trim(), 'Tomado hoje · desfazer');
+  check('aria-pressed vira true', botao().getAttribute('aria-pressed'), 'true');
+  check('convida a desmarcar', botao().getAttribute('title'), 'Toque para desmarcar');
+  check('barra do dia contou', d3.querySelector('#todayBar').textContent.includes('1 de 1'), true);
+
+  botao().click();
+  check('volta a "Tomei hoje"', botao().textContent.trim(), 'Tomei hoje');
+  check('barra do dia descontou', d3.querySelector('#todayBar').textContent.includes('0 de 1'), true);
+  const salvo = JSON.parse(w3.localStorage.getItem('luque_meds_data'))[0];
+  check('gravou a sequencia revertida', salvo.streak, 4);
+  check('gravou o dia revertido', salvo.lastTakenDay, diasAtras(1));
+}
+
+console.log('\nVirgula na dose, pelo formulario');
+{
+  const dom4 = new JSDOM(html, { url: 'https://exemplo.test/', runScripts: 'outside-only' });
+  const w4 = dom4.window;
+  w4.localStorage.setItem('luque_meds_data', '[]');
+  w4.LUQUE_CONFIG = { pushEndpoint: '', vapidPublicKey: '' };
+  w4.eval(fs.readFileSync(`${ROOT}/app.js`, 'utf8'));
+  const d4 = w4.document;
+
+  check('campo da dose aceita texto', d4.querySelector('#medDose').getAttribute('type'), 'text');
+  check('mas abre o teclado decimal', d4.querySelector('#medDose').getAttribute('inputmode'), 'decimal');
+
+  d4.querySelector('#medName').value = 'Meio comprimido';
+  d4.querySelector('#medStock').value = '10';
+  d4.querySelector('#medDose').value = '0,5';
+  d4.querySelector('#btnSaveMed').click();
+
+  const meds = JSON.parse(w4.localStorage.getItem('luque_meds_data'));
+  check('salvou com virgula', meds.length, 1);
+  check('dose virou 0.5', meds[0].dose, 0.5);
+  check('mostra 20 dias no card',
+    d4.querySelector('.med-days').textContent.trim(), '20 dias');
+  check('mostra a dose com virgula',
+    d4.querySelector('.med-details').textContent.includes('0,5/dia'), true);
+}
+
 console.log(`\n${pass} passaram, ${fail} falharam`);
 process.exit(fail === 0 ? 0 : 1);

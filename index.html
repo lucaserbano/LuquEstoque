@@ -71,11 +71,12 @@
         </div>
         <div class="form-group">
             <label for="medStock">Estoque atual (unidades)</label>
-            <input type="number" id="medStock" inputmode="decimal" placeholder="Ex: 30" step="0.5" min="0">
+            <input type="text" id="medStock" inputmode="decimal" placeholder="Ex: 30" autocomplete="off">
         </div>
         <div class="form-group">
             <label for="medDose">Dose diária (unidades por dia)</label>
-            <input type="number" id="medDose" inputmode="decimal" placeholder="Ex: 2" step="0.5" min="0">
+            <input type="text" id="medDose" inputmode="decimal" placeholder="Ex: 0,5" autocomplete="off">
+            <p class="field-hint">Aceita fração: <strong>0,5</strong> para meio comprimido por dia.</p>
         </div>
         <div class="form-group">
             <label for="medBox">Unidades por caixa <span class="optional">(opcional)</span></label>
@@ -100,7 +101,7 @@
         </div>
         <div class="form-group">
             <label for="refillUnits">Unidades avulsas</label>
-            <input type="number" id="refillUnits" inputmode="decimal" placeholder="Ex: 10" step="0.5" min="0">
+            <input type="text" id="refillUnits" inputmode="decimal" placeholder="Ex: 10" autocomplete="off">
         </div>
         <p class="refill-preview" id="refillPreview"></p>
         <button class="primary" id="btnConfirmRefill">Adicionar ao estoque</button>

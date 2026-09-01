@@ -66,6 +66,19 @@ function addDays(baseStr, n) {
   return dayStr(date);
 }
 
+/**
+ * Le numero digitado aceitando virgula ou ponto como separador decimal.
+ * O teclado do iPhone em portugues oferece virgula, e <input type="number">
+ * descartava esse valor em silencio: .value voltava vazio e a validacao
+ * acusava campo em branco num campo que parecia preenchido. O app ja exibia
+ * quantidade com virgula em fmtQty, entao recusa-la na entrada era incoerente.
+ */
+function parseNumberBr(text) {
+  const raw = String(text ?? '').trim().replace(',', '.');
+  if (!/^-?\d*\.?\d+$/.test(raw)) return NaN;
+  return parseFloat(raw);
+}
+
 function round2(n) {
   return Math.round(n * 100) / 100;
 }
@@ -136,7 +149,22 @@ function normalizeMed(raw) {
     lastTakenDay: typeof raw.lastTakenDay === 'string' ? raw.lastTakenDay : null,
     streak: Number.isFinite(Number(raw.streak)) ? Number(raw.streak) : 0,
     bestStreak: Number.isFinite(Number(raw.bestStreak)) ? Number(raw.bestStreak) : 0,
-    history: Array.isArray(raw.history) ? raw.history.slice(0, 200) : []
+    history: Array.isArray(raw.history) ? raw.history.slice(0, 200) : [],
+    // Estado anterior ao check-in de hoje, usado para desfazer com exatidao.
+    // Precisa sobreviver ao normalize, senao some na proxima carga.
+    prevCheck: normalizePrevCheck(raw.prevCheck)
+  };
+}
+
+function normalizePrevCheck(raw) {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const streak = Number(raw.streak);
+  const best = Number(raw.bestStreak);
+  if (!Number.isFinite(streak) || !Number.isFinite(best)) return undefined;
+  return {
+    lastTakenDay: isDayStr(raw.lastTakenDay) ? raw.lastTakenDay : null,
+    streak,
+    bestStreak: best
   };
 }
 
@@ -292,15 +320,35 @@ function currentStreak(med) {
   return gap <= 1 ? med.streak : 0;
 }
 
-function checkIn(id) {
+/**
+ * Alterna o check-in do dia. Marcar por engano e nao conseguir voltar atras e
+ * pior do que nao ter o botao: o numero de dias seguidos deixa de ser
+ * verdadeiro e o app passa a mentir para o usuario.
+ *
+ * Para desfazer com exatidao, o estado anterior e guardado no proprio registro
+ * no momento da marcacao. Recalcular a sequencia de tras para frente seria
+ * chute: nao da para saber, so olhando o numero, se ele veio de uma sequencia
+ * viva ou de um recomeco.
+ */
+function toggleTaken(id) {
   const med = findMed(id);
   if (!med) return;
 
-  const today = dayStr();
-  if (med.lastTakenDay === today) {
-    toast(`${med.name} já estava marcado hoje.`);
-    return;
+  if (takenToday(med)) {
+    undoCheckIn(med);
+  } else {
+    doCheckIn(med);
   }
+}
+
+function doCheckIn(med) {
+  const today = dayStr();
+
+  med.prevCheck = {
+    lastTakenDay: med.lastTakenDay,
+    streak: med.streak,
+    bestStreak: med.bestStreak
+  };
 
   const gap = med.lastTakenDay ? daysBetween(med.lastTakenDay, today) : null;
   med.streak = gap === 1 ? med.streak + 1 : 1;
@@ -314,6 +362,33 @@ function checkIn(id) {
   toast(med.streak > 1
     ? `${med.name} marcado. ${med.streak} dias seguidos.`
     : `${med.name} marcado.`);
+}
+
+function undoCheckIn(med) {
+  const snap = med.prevCheck;
+
+  if (snap) {
+    med.lastTakenDay = snap.lastTakenDay;
+    med.streak = snap.streak;
+    med.bestStreak = snap.bestStreak;
+  } else {
+    // Registro anterior a este recurso, ou vindo de backup antigo: nao ha
+    // estado guardado. Volta o que da para afirmar com seguranca e mantem o
+    // recorde, que e historico e nao deve encolher por um desfazer.
+    med.streak = Math.max(0, med.streak - 1);
+    med.lastTakenDay = med.streak > 0 ? addDays(dayStr(), -1) : null;
+  }
+  delete med.prevCheck;
+
+  // Tira do historico o registro que acabou de ser criado, em vez de anotar um
+  // desfazer: um toque errado nao e um evento que valha a pena guardar.
+  const first = med.history && med.history[0];
+  if (first && first.action === 'Tomei' && first.day === dayStr()) {
+    med.history.shift();
+  }
+
+  save();
+  toast(`${med.name} desmarcado.`);
 }
 
 function forgot(id) {
@@ -391,8 +466,9 @@ function renderList() {
       </div>
 
       <div class="actions">
-        <button class="btn-action btn-take${done ? ' taken' : ''}" data-act="take" data-id="${med.id}">
-          ${done ? 'Tomado hoje' : 'Tomei hoje'}
+        <button class="btn-action btn-take${done ? ' taken' : ''}" data-act="take" data-id="${med.id}"
+                aria-pressed="${done}" title="${done ? 'Toque para desmarcar' : 'Marcar como tomado hoje'}">
+          ${done ? 'Tomado hoje \u00b7 desfazer' : 'Tomei hoje'}
         </button>
         <button class="btn-action btn-refill" data-act="refill" data-id="${med.id}">Repor</button>
       </div>
@@ -720,8 +796,8 @@ function openEdit(id) {
 
 function saveMed() {
   const name = document.getElementById('medName').value.trim();
-  const stock = parseFloat(document.getElementById('medStock').value);
-  const dose = parseFloat(document.getElementById('medDose').value);
+  const stock = parseNumberBr(document.getElementById('medStock').value);
+  const dose = parseNumberBr(document.getElementById('medDose').value);
   const boxRaw = parseInt(document.getElementById('medBox').value, 10);
   const unitsPerBox = Number.isFinite(boxRaw) && boxRaw > 0 ? boxRaw : null;
 
@@ -784,8 +860,8 @@ function openRefill(id) {
 function refillTotal() {
   const med = findMed(refillingId);
   if (!med) return 0;
-  const boxes = parseFloat(document.getElementById('refillBoxes').value) || 0;
-  const units = parseFloat(document.getElementById('refillUnits').value) || 0;
+  const boxes = parseNumberBr(document.getElementById('refillBoxes').value) || 0;
+  const units = parseNumberBr(document.getElementById('refillUnits').value) || 0;
   return round2(boxes * (med.unitsPerBox || 0) + units);
 }
 
@@ -1113,7 +1189,7 @@ function bindEvents() {
 
     const { act, id } = btn.dataset;
     ({
-      take: checkIn,
+      take: toggleTaken,
       forgot,
       refill: openRefill,
       history: viewHistory,

@@ -156,17 +156,20 @@ console.log('\nHábito — check-in e streak');
   const ctx = makeContext(store);
   const stockAntes = ctx.findMed('a').stock;
 
-  ctx.checkIn('a');
+  ctx.toggleTaken('a');
   check('check-in NÃO mexe no estoque', ctx.findMed('a').stock, stockAntes);
   check('primeira sequência = 1', ctx.findMed('a').streak, 1);
 
-  ctx.checkIn('a');
-  check('check-in repetido no mesmo dia não soma', ctx.findMed('a').streak, 1);
+  ctx.toggleTaken('a');
+  check('tocar de novo desmarca', ctx.takenToday(ctx.findMed('a')), false);
+  check('desmarcar volta a sequência ao que era', ctx.findMed('a').streak, 0);
+  ctx.toggleTaken('a');
+  check('marcar de novo funciona', ctx.findMed('a').streak, 1);
 
   // Sequência viva: último check-in ontem
   ctx.findMed('a').lastTakenDay = daysAgo(1);
   ctx.findMed('a').streak = 4;
-  ctx.checkIn('a');
+  ctx.toggleTaken('a');
   check('dia seguido incrementa', ctx.findMed('a').streak, 5);
   check('recorde acompanha', ctx.findMed('a').bestStreak, 5);
 
@@ -174,7 +177,7 @@ console.log('\nHábito — check-in e streak');
   ctx.findMed('a').lastTakenDay = daysAgo(3);
   ctx.findMed('a').streak = 9;
   check('sequência quebrada exibe 0', ctx.currentStreak(ctx.findMed('a')), 0);
-  ctx.checkIn('a');
+  ctx.toggleTaken('a');
   check('após a quebra recomeça em 1', ctx.findMed('a').streak, 1);
   check('recorde é preservado', ctx.findMed('a').bestStreak, 5);
 }
@@ -355,6 +358,132 @@ console.log('\nRevisao: dobra do .ics conta octetos');
   check('emoji nao e partido ao meio', ics.includes('\ufffd'), false);
   check('linhas dentro do limite com emoji',
     ics.split('\r\n').every(l => Buffer.byteLength(l, 'utf8') <= 75), true);
+}
+
+console.log('\nMeio comprimido: virgula na entrada');
+{
+  const ctx = makeContext({});
+  check('virgula vira decimal', ctx.parseNumberBr('0,5'), 0.5);
+  check('ponto continua valendo', ctx.parseNumberBr('0.5'), 0.5);
+  check('um quarto de comprimido', ctx.parseNumberBr('0,25'), 0.25);
+  check('uma e meia', ctx.parseNumberBr('1,5'), 1.5);
+  check('inteiro', ctx.parseNumberBr('2'), 2);
+  check('espaco em volta nao atrapalha', ctx.parseNumberBr(' 3 '), 3);
+
+  // A validacao existente depende de NaN para barrar entrada ruim.
+  check('vazio e NaN', Number.isNaN(ctx.parseNumberBr('')), true);
+  check('texto e NaN', Number.isNaN(ctx.parseNumberBr('abc')), true);
+  check('undefined e NaN', Number.isNaN(ctx.parseNumberBr(undefined)), true);
+  check('lixo com numero e NaN', Number.isNaN(ctx.parseNumberBr('2 comprimidos')), true);
+  check('duas virgulas e NaN', Number.isNaN(ctx.parseNumberBr('1,2,3')), true);
+
+  // Ida e volta com o que a tela mostra.
+  check('o que fmtQty exibe volta a ser lido',
+    ctx.parseNumberBr(ctx.fmtQty(0.5)), 0.5);
+}
+
+console.log('\nMeio comprimido: o calculo inteiro');
+{
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'Meio', stock: 10, dose: 0.5, history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: null, alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  check('10 comprimidos a meio por dia duram 20 dias', ctx.daysLeftOf(ctx.findMed('a')), 20);
+  check('dose de 0,5 e exibida com virgula', ctx.fmtQty(0.5), '0,5');
+}
+{
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'Meio', stock: 10, dose: 0.5, history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: daysAgo(3), alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  makeContext(store);
+  check('3 dias descontam 1,5 comprimido', JSON.parse(store.luque_meds_data)[0].stock, 8.5);
+}
+{
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'Meio', stock: 4, dose: 0.5, streak: 3, lastTakenDay: daysAgo(0), history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: null, alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  ctx.forgot('a');
+  check('esqueci devolve meia dose', ctx.findMed('a').stock, 4.5);
+}
+
+console.log('\nDesfazer o "tomado hoje"');
+{
+  // Uma sequência viva de 4 dias: o desfazer tem que devolver exatamente isso.
+  const store = {
+    luque_meds_data: JSON.stringify([{
+      id: 'a', name: 'X', stock: 30, dose: 2,
+      streak: 4, bestStreak: 9, lastTakenDay: daysAgo(1), history: []
+    }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: daysAgo(0), alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+
+  ctx.toggleTaken('a');
+  check('marcou: sequência foi a 5', ctx.findMed('a').streak, 5);
+  check('marcou: consta no histórico', ctx.findMed('a').history[0].action, 'Tomei');
+
+  ctx.toggleTaken('a');
+  const m = ctx.findMed('a');
+  check('desfez: sequência voltou a 4', m.streak, 4);
+  check('desfez: último dia voltou a ontem', m.lastTakenDay, daysAgo(1));
+  check('desfez: recorde preservado', m.bestStreak, 9);
+  check('desfez: saiu do histórico', m.history.length, 0);
+  check('desfez: não deixa rastro de estado', m.prevCheck, undefined);
+  check('desfez: estoque nunca foi tocado', m.stock, 30);
+}
+{
+  // Marcar pela primeira vez e desfazer: volta a nunca ter sido marcado.
+  const store = {
+    luque_meds_data: JSON.stringify([{ id: 'a', name: 'X', stock: 30, dose: 2, history: [] }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: daysAgo(0), alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  ctx.toggleTaken('a');
+  check('recorde subiu para 1', ctx.findMed('a').bestStreak, 1);
+  ctx.toggleTaken('a');
+  check('desfez: sequência zerada', ctx.findMed('a').streak, 0);
+  check('desfez: nunca marcado de novo', ctx.findMed('a').lastTakenDay, null);
+  check('desfez: recorde volta a 0', ctx.findMed('a').bestStreak, 0);
+}
+{
+  // O desfazer precisa sobreviver a um recarregamento do app.
+  const store = {
+    luque_meds_data: JSON.stringify([{
+      id: 'a', name: 'X', stock: 30, dose: 2,
+      streak: 7, bestStreak: 7, lastTakenDay: daysAgo(1), history: []
+    }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: daysAgo(0), alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  ctx.toggleTaken('a');
+
+  const ctx2 = makeContext(store);   // simula fechar e abrir o app
+  check('estado de desfazer sobreviveu à recarga',
+    typeof ctx2.findMed('a').prevCheck, 'object');
+  ctx2.toggleTaken('a');
+  check('desfaz corretamente após recarregar', ctx2.findMed('a').streak, 7);
+  check('e restaura o dia certo', ctx2.findMed('a').lastTakenDay, daysAgo(1));
+}
+{
+  // Registro antigo, sem estado guardado: nao pode quebrar nem inventar.
+  const store = {
+    luque_meds_data: JSON.stringify([{
+      id: 'a', name: 'X', stock: 30, dose: 2,
+      streak: 3, bestStreak: 8, lastTakenDay: daysAgo(0), history: []
+    }]),
+    luque_settings: JSON.stringify({ lastConsumedDay: daysAgo(0), alertDays: 5, groupDays: 10, deviceId: 'd' })
+  };
+  const ctx = makeContext(store);
+  check('comeca marcado', ctx.takenToday(ctx.findMed('a')), true);
+  ctx.toggleTaken('a');
+  const m = ctx.findMed('a');
+  check('sem estado guardado, desmarca mesmo assim', ctx.takenToday(m), false);
+  check('sequência recua um dia', m.streak, 2);
+  check('recorde nao encolhe por um desfazer', m.bestStreak, 8);
 }
 
 console.log(`\n${pass} passaram, ${fail} falharam`);
