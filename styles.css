@@ -270,7 +270,10 @@ button { cursor: pointer; font-family: inherit; transition: 0.15s; }
 /* --- FERRAMENTAS --- */
 
 .chart-section { margin-top: 34px; }
-#stockChart { max-height: 220px; }
+
+/* maintainAspectRatio:false faz o Chart.js herdar a altura do pai,
+   então o container precisa ter altura própria. */
+.chart-box { position: relative; height: 220px; }
 
 .tools-section {
   margin-top: 40px;
