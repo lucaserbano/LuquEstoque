@@ -1,0 +1,22 @@
+name = "luquestoque-push"
+main = "src/worker.js"
+compatibility_date = "2026-01-15"
+
+[triggers]
+# Cron do Cloudflare roda em UTC. 12:00 UTC = 09:00 em São Paulo (UTC-3).
+crons = ["0 12 * * *"]
+
+[vars]
+# Origem autorizada a chamar o Worker. Troque pelo seu GitHub Pages.
+ALLOWED_ORIGIN = "https://lucaserbano.github.io"
+# Exigido pelo padrão VAPID como contato do responsável pelo servidor.
+ADMIN_CONTACT = "mailto:erbano.lho@gmail.com"
+
+[[kv_namespaces]]
+binding = "LUQUE_SUBS"
+# Preencha com o id devolvido por:
+#   npx wrangler kv namespace create LUQUE_SUBS
+id = "COLE_O_ID_AQUI"
+
+# VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY e APP_SECRET entram como secrets,
+# nunca neste arquivo. Veja README.md.

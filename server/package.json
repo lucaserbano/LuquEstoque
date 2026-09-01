@@ -1,0 +1,19 @@
+{
+  "name": "luquestoque-push",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Worker que avisa quando alguma medicação está acabando.",
+  "scripts": {
+    "vapid": "node tools/gen-vapid.mjs",
+    "dev": "wrangler dev --test-scheduled",
+    "deploy": "wrangler deploy",
+    "logs": "wrangler tail"
+  },
+  "dependencies": {
+    "webpush-webcrypto": "^1.0.5"
+  },
+  "devDependencies": {
+    "wrangler": "^3.90.0"
+  }
+}

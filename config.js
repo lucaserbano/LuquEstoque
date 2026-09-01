@@ -8,5 +8,9 @@ window.LUQUE_CONFIG = {
   pushEndpoint: '',
 
   // Chave VAPID publica gerada no deploy (string base64url).
-  vapidPublicKey: ''
+  vapidPublicKey: '',
+
+  // Opcional. Precisa bater com o APP_SECRET registrado no Worker.
+  // Sem ele, qualquer um que descubra a URL do Worker pode gravar dados nele.
+  appSecret: ''
 };
