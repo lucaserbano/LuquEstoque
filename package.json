@@ -1,0 +1,16 @@
+{
+  "name": "luquestoque",
+  "version": "2.0.0",
+  "private": true,
+  "description": "LuquEstoque — Farmácia Pessoal. PWA de controle de estoque de medicações.",
+  "scripts": {
+    "test": "node tools/test-logica.js && node tools/test-interface.mjs",
+    "test:logica": "node tools/test-logica.js",
+    "test:interface": "node tools/test-interface.mjs",
+    "icons": "python3 tools/gen-icons.py",
+    "serve": "python3 -m http.server 8899"
+  },
+  "devDependencies": {
+    "jsdom": "^30.0.1"
+  }
+}
