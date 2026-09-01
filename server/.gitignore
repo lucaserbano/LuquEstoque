@@ -1,0 +1,7 @@
+node_modules/
+.wrangler/
+
+# Chaves VAPID: a privada assina os pushes, nunca vai para o repositorio
+.vapid.local.json
+.dev.vars
+package-lock.json

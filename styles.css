@@ -1,0 +1,703 @@
+/* ==========================================================================
+   LuquEstoque — Farmácia Pessoal
+
+   A paleta inteira é amostrada de Logo_LuquEstoque.png. Nenhuma cor entra no
+   sistema sem estar na marca. Ver PRODUCT.md.
+   ========================================================================== */
+
+:root {
+  /* --- Superfícies e texto --- */
+  --bg: oklch(0.145 0 0);
+  --surface: oklch(0.205 0 0);
+  --surface-2: oklch(0.255 0 0);
+  --line: oklch(0.315 0 0);
+  --line-strong: oklch(0.42 0 0);
+
+  --ink: oklch(1 0 0);
+  /* Os dois tons abaixo ficam acima de 4.5:1 sobre --bg. Cinza mais claro que
+     isso é a razão nº 1 de interface bonita e ilegível; não escurecer. */
+  --ink-2: oklch(0.72 0 0);
+  --ink-3: oklch(0.63 0 0);
+
+  /* --- Cores da logo --- */
+  --crit: oklch(0.685 0.313 328.6);   /* magenta — cápsula superior */
+  --warn: oklch(0.945 0.203 107.6);   /* amarelo — cápsula inferior */
+  --ok: oklch(0.796 0.270 142.5);     /* verde   — cápsula inferior */
+  --accent: oklch(0.802 0.143 216.9); /* ciano   — cápsula inferior */
+
+  /* --- Espaçamento, base 4 --- */
+  --s1: 4px;  --s2: 8px;  --s3: 12px; --s4: 16px;
+  --s5: 20px; --s6: 24px; --s7: 32px; --s8: 40px; --s9: 56px;
+
+  /* --- Raio: teto de 14px em card. Mais que isso vira bolha. --- */
+  --r-sm: 8px; --r-md: 11px; --r-lg: 14px; --r-pill: 999px;
+
+  /* --- Profundidade, nomeada. Nada de 999 solto pelo arquivo. --- */
+  --z-fab: 10;
+  --z-modal: 100;
+  --z-toast: 200;
+
+  --ease: cubic-bezier(0.22, 1, 0.36, 1); /* ease-out-quart */
+  --fast: 140ms;
+  --base: 200ms;
+
+  --alvo: 44px; /* alvo de toque mínimo */
+}
+
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+body {
+  margin: 0;
+  padding: var(--s5) var(--s5) 128px;
+  padding-top: max(var(--s5), env(safe-area-inset-top));
+  background: var(--bg);
+  color: var(--ink);
+  font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.modal-open { overflow: hidden; }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
+}
+
+/* ==========================================================================
+   Cabeçalho
+   ========================================================================== */
+
+.app-header {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  margin-bottom: var(--s6);
+}
+
+.app-logo {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--r-md);
+  flex-shrink: 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.4rem;
+  font-weight: 700;
+  /* Piso de -0.04em; abaixo disso as letras se encostam. */
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+
+.subtitle {
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  letter-spacing: 0.01em;
+}
+
+.section-title {
+  margin: 0 0 var(--s3);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ==========================================================================
+   Painel de compras
+   ========================================================================== */
+
+.buy-panel {
+  margin-bottom: var(--s5);
+  padding: var(--s4);
+  border: 1px solid color-mix(in oklch, var(--crit) 34%, var(--line));
+  border-radius: var(--r-lg);
+  background: color-mix(in oklch, var(--crit) 8%, var(--surface));
+}
+
+.buy-title {
+  margin: 0 0 var(--s3);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.buy-list { margin: 0; padding: 0; list-style: none; }
+
+.buy-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s3);
+  padding: var(--s2) 0;
+  border-bottom: 1px solid color-mix(in oklch, var(--ink) 8%, transparent);
+  font-size: 0.9rem;
+}
+
+.buy-list li:last-child { border-bottom: none; }
+
+.buy-list .days {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.buy-list.urgent .days { color: var(--crit); }
+.buy-list.soon .days { color: var(--warn); }
+
+.buy-sub {
+  margin: var(--s4) 0 var(--s1);
+  color: var(--ink-2);
+  font-size: 0.82rem;
+}
+
+.buy-panel .primary { margin-top: var(--s4); }
+
+/* ==========================================================================
+   Progresso do dia
+   ========================================================================== */
+
+.today-bar {
+  margin-bottom: var(--s5);
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+}
+
+.today-top {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: var(--s3);
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+
+.today-top strong {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.today-track {
+  height: 4px;
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+  overflow: hidden;
+}
+
+.today-fill {
+  height: 100%;
+  border-radius: var(--r-pill);
+  background: var(--accent);
+  /* scaleX em vez de width: animar largura força relayout a cada quadro. */
+  transform-origin: left;
+  transition: transform var(--base) var(--ease);
+}
+
+.today-fill.full { background: var(--ok); }
+
+/* ==========================================================================
+   Cards
+   ========================================================================== */
+
+.med-list { margin: 0; padding: 0; list-style: none; }
+
+.med-card {
+  margin-bottom: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--line);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  transition: border-color var(--fast) var(--ease);
+}
+
+/* Status por tinta de fundo e borda inteira. A tarja lateral colorida é o
+   tique mais reconhecível de interface gerada por IA; foi removida. */
+.med-card.status-danger {
+  border-color: color-mix(in oklch, var(--crit) 34%, var(--line));
+  background: color-mix(in oklch, var(--crit) 7%, var(--surface));
+}
+
+.med-card.status-warning {
+  border-color: color-mix(in oklch, var(--warn) 26%, var(--line));
+  background: color-mix(in oklch, var(--warn) 4%, var(--surface));
+}
+
+.med-card.is-done { border-color: color-mix(in oklch, var(--ok) 30%, var(--line)); }
+
+.med-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--s4);
+  margin-bottom: var(--s4);
+}
+
+.med-heading { min-width: 0; }
+
+.med-name {
+  font-size: 1.02rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.med-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+  margin-top: var(--s1);
+}
+
+/* Status sempre acompanhado de texto: cor sozinha falha para daltônicos. */
+.tag {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.tag-danger { color: var(--crit); }
+.tag-warning { color: var(--warn); }
+
+.chip {
+  padding: 1px var(--s2);
+  border: 1px solid var(--line);
+  border-radius: var(--r-pill);
+  color: var(--ink-2);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* O dado que decide a ação é quantos dias faltam, então ele é o número
+   grande. A quantidade em unidades fica logo abaixo, sem sumir. */
+.med-amount {
+  flex-shrink: 0;
+  text-align: right;
+  line-height: 1.05;
+}
+
+.med-days {
+  font-size: 1.9rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.status-danger .med-days { color: var(--crit); }
+.status-warning .med-days { color: var(--warn); }
+.status-ok .med-days { color: var(--ok); }
+
+.med-days span {
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink-2);
+}
+
+.med-stock {
+  margin-top: var(--s1);
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.med-details {
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-sm);
+  background: color-mix(in oklch, var(--bg) 60%, var(--surface));
+  color: var(--ink-2);
+  font-size: 0.8rem;
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s2);
+}
+
+.med-details strong { color: var(--ink); font-weight: 600; }
+
+/* ==========================================================================
+   Botões
+   ========================================================================== */
+
+button {
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color var(--fast) var(--ease),
+              border-color var(--fast) var(--ease),
+              opacity var(--fast) var(--ease);
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--s2);
+  margin-top: var(--s3);
+}
+
+.btn-action {
+  min-height: var(--alvo);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.86rem;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s2);
+}
+
+.btn-action:active { background: var(--line); }
+
+.btn-take { color: var(--ok); border-color: color-mix(in oklch, var(--ok) 40%, var(--line)); }
+.btn-take.taken {
+  background: color-mix(in oklch, var(--ok) 14%, var(--surface-2));
+  border-color: color-mix(in oklch, var(--ok) 55%, var(--line));
+}
+
+.btn-refill { color: var(--accent); border-color: color-mix(in oklch, var(--accent) 40%, var(--line)); }
+
+/* Ações secundárias: mesma altura de toque, peso visual menor. */
+.actions-more {
+  display: flex;
+  gap: var(--s1);
+  margin-top: var(--s2);
+}
+
+.btn-minor {
+  flex: 1;
+  min-height: 38px;
+  padding: 0 var(--s1);
+  border: none;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.btn-minor:active { background: var(--surface-2); color: var(--ink); }
+
+button.primary {
+  width: 100%;
+  min-height: 50px;
+  border: none;
+  border-radius: var(--r-md);
+  background: var(--accent);
+  color: oklch(0.145 0 0);
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+button.primary:active { opacity: 0.85; }
+
+button.danger-outline {
+  width: 100%;
+  min-height: var(--alvo);
+  margin-top: var(--s3);
+  border: 1px solid color-mix(in oklch, var(--crit) 55%, var(--line));
+  border-radius: var(--r-md);
+  background: transparent;
+  color: var(--crit);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+/* ==========================================================================
+   Gráfico, ferramentas, estado vazio
+   ========================================================================== */
+
+.chart-section { margin-top: var(--s8); }
+
+/* maintainAspectRatio:false faz o Chart.js herdar a altura do pai,
+   então o container precisa ter altura própria. */
+.chart-box { position: relative; height: 200px; }
+
+.tools-section {
+  margin-top: var(--s8);
+  padding-top: var(--s5);
+  border-top: 1px solid var(--line);
+}
+
+.tools-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s2); }
+
+.btn-tool {
+  min-height: var(--alvo);
+  padding: 0 var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.84rem;
+  font-weight: 500;
+}
+
+.btn-tool:active { background: var(--surface-2); color: var(--ink); }
+.btn-tool.wide { width: 100%; margin-top: var(--s2); }
+.tools-grid .btn-tool:first-child { grid-column: span 2; }
+
+.empty-state {
+  padding: var(--s9) var(--s5);
+  color: var(--ink-2);
+  text-align: center;
+  line-height: 1.7;
+}
+
+.empty-state strong { color: var(--ink); }
+
+/* ==========================================================================
+   FAB
+   ========================================================================== */
+
+.fab {
+  position: fixed;
+  right: var(--s5);
+  bottom: calc(var(--s5) + env(safe-area-inset-bottom));
+  width: 56px;
+  height: 56px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  color: oklch(0.145 0 0);
+  font-size: 30px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px oklch(0 0 0 / 0.5);
+  z-index: var(--z-fab);
+}
+
+.fab:active { opacity: 0.85; }
+
+/* ==========================================================================
+   Modais
+   ========================================================================== */
+
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-modal);
+  display: none;
+  padding: var(--s5);
+  padding-top: max(var(--s5), env(safe-area-inset-top));
+  padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom));
+  background: var(--bg);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.modal.open { display: block; }
+
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: var(--s2) 0 var(--s6);
+}
+
+.modal-header h2 {
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.close-modal {
+  width: var(--alvo);
+  height: var(--alvo);
+  margin-right: calc(var(--s3) * -1);
+  border: none;
+  background: none;
+  color: var(--ink-2);
+  font-size: 1.7rem;
+  line-height: 1;
+}
+
+/* ==========================================================================
+   Formulários
+   ========================================================================== */
+
+.form-group { margin-bottom: var(--s5); }
+
+label {
+  display: block;
+  margin-bottom: var(--s2);
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+
+.optional { color: var(--ink-3); }
+
+input {
+  width: 100%;
+  min-height: var(--alvo);
+  padding: var(--s3);
+  border: 1px solid var(--line);
+  border-radius: var(--r-md);
+  background: color-mix(in oklch, var(--bg) 55%, var(--surface));
+  color: var(--ink);
+  /* 16px evita o zoom automático do Safari ao focar o campo. */
+  font-size: 16px;
+  font-family: inherit;
+  outline: none;
+}
+
+input::placeholder { color: var(--ink-3); }
+input:focus { border-color: var(--accent); }
+
+.field-hint {
+  margin: var(--s2) 0 0;
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.field-hint code {
+  padding: 1px var(--s1);
+  border-radius: 4px;
+  background: var(--surface-2);
+  font-size: 0.95em;
+}
+
+.refill-preview {
+  min-height: 1.3em;
+  margin: 0 0 var(--s4);
+  color: var(--ok);
+  font-size: 0.85rem;
+}
+
+/* ==========================================================================
+   Histórico
+   ========================================================================== */
+
+.hist-title { margin: 0 0 var(--s2); font-size: 1rem; font-weight: 600; }
+
+.history-list { margin: var(--s4) 0 0; padding: 0; list-style: none; }
+
+.history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 0.88rem;
+}
+
+.hist-action { color: var(--ink); }
+.hist-date { margin-top: 1px; color: var(--ink-2); font-size: 0.76rem; }
+
+.hist-change {
+  flex-shrink: 0;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hist-change span {
+  display: block;
+  margin-top: 1px;
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+.hist-change.up { color: var(--ok); }
+.hist-change.down { color: var(--crit); }
+.hist-change.flat { color: var(--ink-2); }
+
+/* ==========================================================================
+   Lista de compras
+   ========================================================================== */
+
+.shop-heading {
+  margin: var(--s6) 0 var(--s2);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.shop-heading.urgent { color: var(--crit); }
+.shop-heading.soon { color: var(--warn); }
+
+.shop-list { margin: 0; padding: 0; list-style: none; }
+
+.shop-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.shop-name { font-size: 0.95rem; }
+
+.shop-hint {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: 0.76rem;
+}
+
+.shop-days {
+  flex-shrink: 0;
+  text-align: right;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shop-days span {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.72rem;
+  font-weight: 400;
+}
+
+#shopModal .primary { margin-top: var(--s6); }
+
+/* ==========================================================================
+   Toast
+   ========================================================================== */
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--s6) + env(safe-area-inset-bottom));
+  z-index: var(--z-toast);
+  max-width: min(420px, calc(100vw - var(--s8)));
+  padding: var(--s3) var(--s4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--ink);
+  font-size: 0.86rem;
+  line-height: 1.4;
+  text-align: center;
+  box-shadow: 0 8px 24px oklch(0 0 0 / 0.6);
+  opacity: 0;
+  transform: translate(-50%, 12px);
+  transition: transform var(--base) var(--ease), opacity var(--base) var(--ease);
+  pointer-events: none;
+}
+
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* ==========================================================================
+   Movimento reduzido
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
